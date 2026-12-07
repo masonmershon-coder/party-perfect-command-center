@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
+  "git": {
+    "deploymentEnabled": {
+      "review/quote-desk-durable-pilot": false
+    }
+  },
   "regions": ["iad1"],
   "functions": {
     "app/api/**/*": {

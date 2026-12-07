@@ -16,6 +16,7 @@ White + teal branding · Grok agents · Emails · Social · Inventory · Twilio 
 | **Social** | FB/IG comments & DMs, Grok reply drafts, reply tracking |
 | **Marketing** | Campaign list + Google Ads placeholder |
 | **Reports** | Saved weekly recaps (SMS + generate) |
+| **End of Day** | Evening audit of jobs out, jobs back, past-due items, and balances. Saves automatically at 8:00 PM CST / 9:00 PM CDT and on demand |
 
 ## Local development
 

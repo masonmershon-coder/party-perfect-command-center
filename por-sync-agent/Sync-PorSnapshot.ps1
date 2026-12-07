@@ -405,7 +405,7 @@ ORDER BY [Name]
 SELECT
   CAST(ti.ITEM AS nvarchar(64)) AS ItemKey,
   CASE WHEN ISNULL(ti.QTY,0) > 100000 THEN 0 ELSE ISNULL(ti.QTY,0) END AS Qty,
-  ti.CNTR AS ContractNumber,
+  CAST(ti.CNTR AS nvarchar(40)) AS ContractNumber,
   t.DeliveryDate,
   t.PickupDate,
   t.EventEndDate,
@@ -415,7 +415,16 @@ INNER JOIN dbo.Transactions t ON t.CNTR = ti.CNTR
 WHERE ISNULL(ti.Archived,0)=0
   AND ISNULL(t.Archived,0)=0
   AND ISNULL(t.Cancelled,0)=0
-  AND (t.PickupDate IS NULL OR CAST(t.PickupDate AS date) >= CAST(GETDATE() AS date))
+  AND (
+    t.PickupDate IS NULL
+    OR CAST(t.PickupDate AS date) >= CAST(GETDATE() AS date)
+    OR (
+      UPPER(LEFT(LTRIM(RTRIM(CAST(ISNULL(t.STAT, N'') AS nvarchar(10)))), 1)) = N'O'
+      AND t.PickupDate IS NOT NULL
+      AND CAST(t.PickupDate AS date) < CAST(GETDATE() AS date)
+      AND CAST(t.PickupDate AS date) >= DATEADD(day, -120, CAST(GETDATE() AS date))
+    )
+  )
   AND ISNULL(ti.QTY,0) BETWEEN 1 AND 100000
   AND UPPER(LEFT(LTRIM(RTRIM(CAST(ISNULL(t.STAT, N'') AS nvarchar(10)))), 1)) IN (N'R', N'O', N'Q')
 "@
@@ -439,7 +448,7 @@ WHERE ISNULL(ti.Archived,0)=0
       }
       if (-not $delivery) { continue }
       if (-not $pickup) { $pickup = $delivery }
-      $reservationLines += @{
+      $line = @{
         itemKey = ([string]$row.ItemKey).Trim()
         qty = [math]::Round([double]$row.Qty, 2)
         delivery = $delivery
@@ -447,10 +456,75 @@ WHERE ISNULL(ti.Archived,0)=0
         status = $status
         firm = [bool]$firm
       }
+      $cn = ([string]$row.ContractNumber).Trim()
+      if ($cn) { $line.contractNumber = $cn }
+      $reservationLines += $line
     }
     Write-Log ("Reservation lines={0} firm={1}" -f $reservationLines.Count, @($reservationLines | Where-Object { $_.firm }).Count)
   } catch {
     Write-Log ("Reservations pull failed: {0}" -f $_.Exception.Message) "WARN"
+  }
+
+  # Best-effort: closed contracts that still show a balance. Column names differ
+  # by POR version, so this only runs when the expected columns exist.
+  $closedWithBalance = @()
+  try {
+    $colRows = Read-Rows $conn "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = N'ContractFile'"
+    $colset = @{}
+    foreach ($col in $colRows) {
+      $actual = [string]$col.COLUMN_NAME
+      if ($actual -match '^[A-Za-z_][A-Za-z0-9_]*$') {
+        $colset[$actual.ToLowerInvariant()] = $actual
+      }
+    }
+    function Resolve-PorCol([hashtable]$Set, [string[]]$Candidates) {
+      foreach ($candidate in $Candidates) {
+        $key = $candidate.ToLowerInvariant()
+        if ($Set.ContainsKey($key)) { return [string]$Set[$key] }
+      }
+      return $null
+    }
+    $balCol = Resolve-PorCol $colset @('Balance','CurrentBalance','BalanceDue','AmtDue','OpenBalance','AmountDue')
+    $statusCol = Resolve-PorCol $colset @('Status','STAT')
+    $idCol = Resolve-PorCol $colset @('ContractNo','CNTR','ContractNumber','Contract')
+    $nameCol = Resolve-PorCol $colset @('Name','CustomerName','CustName','BillName')
+    $endCol = Resolve-PorCol $colset @('EndDate','PickupDate','BegDate')
+    if ($balCol -and $statusCol -and $idCol) {
+      $nameSql = "N'' AS CustomerName"
+      if ($nameCol) { $nameSql = "CAST(ISNULL([$nameCol], N'') AS nvarchar(120)) AS CustomerName" }
+      $endSql = "NULL AS EndDate"
+      if ($endCol) { $endSql = "[$endCol] AS EndDate" }
+      $closedRows = Read-Rows $conn @"
+SELECT TOP 40
+  CAST([$idCol] AS nvarchar(40)) AS ContractNumber,
+  $nameSql,
+  ISNULL([$balCol], 0) AS Balance,
+  CAST(ISNULL([$statusCol], N'') AS nvarchar(10)) AS Status,
+  $endSql
+FROM dbo.ContractFile
+WHERE ISNULL([$balCol], 0) > 0.009
+  AND UPPER(LEFT(LTRIM(RTRIM(CAST(ISNULL([$statusCol], N'') AS nvarchar(10)))), 1)) NOT IN (N'Q', N'R', N'O')
+"@
+      foreach ($row in $closedRows) {
+        $end = $null
+        if ($null -ne $row.EndDate -and $row.EndDate -isnot [DBNull]) {
+          $end = ([datetime]$row.EndDate).ToString("yyyy-MM-dd")
+        }
+        $closedWithBalance += @{
+          contractNumber = ([string]$row.ContractNumber).Trim()
+          customerName = ([string]$row.CustomerName).Trim()
+          balance = [math]::Round([double]$row.Balance, 2)
+          status = ([string]$row.Status).Trim()
+          endDate = $end
+        }
+      }
+      Write-Log ("Closed-with-balance rows={0}" -f $closedWithBalance.Count)
+    } else {
+      Write-Log "ContractFile balance columns not found — closed-with-balance skipped" "WARN"
+    }
+  } catch {
+    Write-Log ("Closed-with-balance pull failed: {0}" -f $_.Exception.Message) "WARN"
+    $closedWithBalance = @()
   }
 
   $snapshot = [ordered]@{
@@ -536,6 +610,7 @@ WHERE ISNULL(ti.Archived,0)=0
         source = "ENTERPRISE Sync-PorSnapshot Transactions+TransactionItems"
         syncedAt = (Get-Date).ToUniversalTime().ToString("o")
         reservations = @($reservationLines)
+        closedWithBalance = @($closedWithBalance)
       }
       $resJson = $resPayload | ConvertTo-Json -Depth 6 -Compress
       $resResp = Invoke-RestMethod -Method Post -Uri "$baseUrl/api/por/sync/reservations" -Headers $headers -Body $resJson -TimeoutSec 180

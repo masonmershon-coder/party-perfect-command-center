@@ -24,7 +24,7 @@ POR SQL (localhost\SQLEXP)
 - `GET /api/por/sync` — latest snapshot + sync meta (no secret)
 - `POST /api/por/sync` — push ops snapshot (`PorSnapshot` v1)
 - `POST /api/por/sync/catalog` — push full active catalog (`PorCatalogState`, must include `num`)
-- `POST /api/por/sync/reservations` — push future reservation lines (`PorReservationState`)
+- `POST /api/por/sync/reservations` — push reservation lines (`PorReservationState`), including contract numbers, out-status lines up to 120 days past pickup, and (when the columns exist) closed contracts that still have a balance
 
 All POSTs: `Authorization: Bearer <POR_SYNC_SECRET>`
 
@@ -52,7 +52,7 @@ After updating the script on ENTERPRISE, run once manually and confirm logs show
 - Script only runs `SELECT` queries
 - Sync login should be `db_datareader`
 - Do not open SQL/RDP to the public internet
-- Do not replace Counter / EOD / payments in Command Center
+- Do not replace Counter / EOD / payments in Command Center. Command Center runs its own evening audit from this read-only copy (`/api/cron/eod-audit`); it does not write back to POR.
 
 ## Manual seed (fallback)
 

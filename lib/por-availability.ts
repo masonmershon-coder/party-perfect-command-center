@@ -1,6 +1,10 @@
 import { readDurableJson, writeDurableJson } from "@/lib/durable-json";
 import { getPorCatalog } from "@/lib/por-catalog";
-import type { PorReservation, PorReservationState } from "@/lib/types";
+import type {
+  PorClosedContract,
+  PorReservation,
+  PorReservationState,
+} from "@/lib/types";
 
 /**
  * Availability-by-date / overbooking. Reservations come from POR
@@ -38,14 +42,55 @@ export function isValidPorReservationState(
   );
 }
 
+function text(value: unknown): string {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "string") return value.trim();
+  return "";
+}
+
+function asList(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === "object") return [value];
+  return [];
+}
+
+function normalizeClosed(value: unknown): PorClosedContract[] {
+  const rows: PorClosedContract[] = [];
+  for (const raw of asList(value)) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Partial<PorClosedContract>;
+    const contractNumber = text(row.contractNumber);
+    const balance = typeof row.balance === "number" ? row.balance : Number.NaN;
+    if (!contractNumber || !(balance > 0)) continue;
+    rows.push({
+      contractNumber,
+      customerName: text(row.customerName) || undefined,
+      balance,
+      status: text(row.status),
+      endDate: text(row.endDate).slice(0, 10) || undefined,
+    });
+    if (rows.length >= 40) break;
+  }
+  return rows;
+}
+
+export function normalizePorReservationState(
+  state: PorReservationState,
+): PorReservationState {
+  return {
+    ...state,
+    reservations: Array.isArray(state.reservations) ? state.reservations : [],
+    closedWithBalance: normalizeClosed(state.closedWithBalance),
+    syncedAt: state.syncedAt || new Date().toISOString(),
+  };
+}
+
 export async function savePorReservations(
   state: PorReservationState,
 ): Promise<void> {
   clearReservationsCache();
-  await writeDurableJson(KEY, {
-    ...state,
-    syncedAt: state.syncedAt || new Date().toISOString(),
-  });
+  const normalized = normalizePorReservationState(state);
+  await writeDurableJson(KEY, normalized);
 }
 
 export async function getReservations(): Promise<PorReservationState> {

@@ -50,6 +50,7 @@ export function canAccessSection(
     "design",
     "quoting",
     "inventory",
+    "por-import",
     "hiring",
   ]);
   if (role === "owner") return true;

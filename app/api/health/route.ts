@@ -12,6 +12,7 @@ import {
   publicGoogleAdsStatus,
   readGoogleAdsCredentials,
 } from "@/lib/google-ads-credentials";
+import { porDataTarget } from "@/lib/por-data-target";
 import {
   getPorSnapshot,
   getPorSyncMeta,
@@ -102,6 +103,7 @@ export async function GET(request: Request) {
     jobsStoreMode: jobsStore.mode,
     jobsStoreError: jobsStore.error ?? null,
     jobsBackupEmailConfigured: isApplicationBackupEmailConfigured(),
+    porDataTarget: porDataTarget(),
     porSyncConfigured: isPorSyncConfigured(),
     porSnapshotPresent: porMeta.present,
     porSnapshotStale: porMeta.stale,

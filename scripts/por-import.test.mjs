@@ -1,0 +1,335 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { parseCsv } from "./por-import/csv.mjs";
+import { execute, formatReport } from "./por-import/run.mjs";
+import { memoryStore } from "./por-import/store.mjs";
+import { projectCustomers } from "./por-import/map.mjs";
+
+const DIR = path.resolve("fixtures/por-export");
+const AS_OF = "2026-12-07";
+const SECRET_BITS = [
+  "Avery",
+  "Quinn",
+  "Blake",
+  "Morgan",
+  "Casey",
+  "Nolan",
+  "Drew",
+  "Patel",
+  "918-555",
+  "example.test",
+  "Should Not Rename",
+  "Spoke with",
+];
+
+function assertNoCustomerData(text) {
+  for (const bit of SECRET_BITS) {
+    assert.equal(
+      text.includes(bit),
+      false,
+      `output leaked customer data fragment: ${bit}`,
+    );
+  }
+}
+
+test("csv parser keeps quoted commas and counts data rows", () => {
+  const parsed = parseCsv('KEY,Name\n1,"Quinn, Avery"\n2,Blake\n');
+  assert.equal(parsed.rowCount, 2);
+  assert.equal(parsed.records[0].Name, "Quinn, Avery");
+  const counted = parseCsv('KEY,Name\n1,"Quinn, Avery"\n2,Blake\n', { retain: false });
+  assert.equal(counted.rowCount, 2);
+  assert.equal(counted.records.length, 0);
+});
+
+test("dry-run prints counts only and matches the manifest", async () => {
+  const result = await execute({
+    mode: "dry-run",
+    dir: DIR,
+    target: "test",
+    asOf: AS_OF,
+    recentDays: 180,
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.report.wrote, false);
+  const text = formatReport(result.report);
+  assertNoCustomerData(text);
+  assert.match(text, /customers: 4/);
+  assert.match(text, /rentable items \(excludes FEE and DISCOUNT\): 4/);
+  assert.match(text, /orders: 4 \(upcoming 3, recent 1\)/);
+  assert.match(text, /order lines: 5/);
+  assert.match(text, /reservation holds: 4/);
+  assert.match(text, /payments stored: 3 \(source rows 4\)/);
+  assert.match(text, /Validation: ok/);
+  const skipped = result.report.tables.filter((table) => table.action === "skip");
+  assert.equal(skipped.length, 3);
+});
+
+test("import is idempotent and does not touch the live store", async () => {
+  const testStore = memoryStore();
+  const liveStore = memoryStore();
+  await liveStore.set("emails/inbox.json", { secret: "do-not-touch" });
+  const first = await execute({
+    mode: "import",
+    dir: DIR,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+    liveStore: { store: liveStore, label: "memory live" },
+  });
+  assert.equal(first.exitCode, 0, formatReport(first.report));
+  assert.equal(first.report.wrote, true);
+  const index = await testStore.get("por-import/index.json");
+  index.keys.push("por-import/customers/0099.json");
+  await testStore.set("por-import/index.json", index);
+  await testStore.set("por-import/customers/0099.json", {
+    customers: [{ id: "ghost" }],
+  });
+  const second = await execute({
+    mode: "import",
+    dir: DIR,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  assert.equal(second.exitCode, 0, formatReport(second.report));
+  assert.equal(await testStore.get("por-import/customers/0099.json"), null);
+  const readback = await testStore.get("por-import/customers/0001.json");
+  assert.equal(readback.customers.length, 4);
+  const catalog = await testStore.get("por-catalog.json");
+  assert.equal(catalog.activeItems, 6);
+  const chair = catalog.items.find((item) => item.sku === "CHR-1");
+  assert.equal(chair.name, "White Folding Chair");
+  assert.equal(chair.num, "1001");
+  assert.equal(catalog.items.some((item) => item.sku === "CHR-OLD"), false);
+  const fee = catalog.items.find((item) => item.sku === "FEE-1");
+  assert.equal(fee.qty, 0);
+  assert.equal(fee.available, 0);
+  const reservations = await testStore.get("por-reservations.json");
+  assert.ok(reservations.reservations.every((line) => line.itemKey !== "CHR-1"));
+  assert.ok(reservations.reservations.some((line) => line.itemKey === "1001"));
+  const snapshot = await testStore.get("por-snapshot.json");
+  assert.equal(snapshot.inventory.totalItems, 4);
+  assert.equal(snapshot.inventory.totalQuantity, 145);
+  assert.equal(snapshot.inventory.outQuantity, 51);
+  assert.equal(snapshot.inventory.availableQuantity, 94);
+  assert.equal(snapshot.money.arOpenBalance, 520);
+  assert.equal(snapshot.money.arCustomerCount, 2);
+  assert.equal(snapshot.money.aging.days30, 120);
+  assert.equal(snapshot.money.aging.days120Plus, 400);
+  assert.equal(snapshot.money.paymentsLast24h.count, 1);
+  assert.equal(snapshot.money.paymentsLast24h.volume, 200);
+  assert.equal(snapshot.money.revenue.last7Days, 250);
+  assert.equal(snapshot.money.revenue.monthToDate, 250);
+  assert.equal(snapshot.money.revenue.last30Days, 250);
+  assert.equal(snapshot.money.revenue.yearToDate, 330);
+  assert.equal(snapshot.ops.openContracts, 3);
+  assert.equal(snapshot.ops.deliveriesToday, 1);
+  assert.equal(snapshot.ops.returnsDueToday, 1);
+  assert.equal(snapshot.sales.openQuotes, 1);
+  assert.equal(snapshot.sales.openReservations, 1);
+  assert.equal(snapshot.sales.quotesEventWithin14Days, 1);
+  const dumped = JSON.stringify(catalog) + JSON.stringify(snapshot);
+  assert.equal(dumped.includes("Should Not Rename"), false);
+  assert.equal(await liveStore.get("por-snapshot.json"), null);
+  assert.deepEqual(await liveStore.get("emails/inbox.json"), { secret: "do-not-touch" });
+});
+
+test("validate compares stored counts with the manifest", async () => {
+  const testStore = memoryStore();
+  const imported = await execute({
+    mode: "import",
+    dir: DIR,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  assert.equal(imported.exitCode, 0);
+  const validated = await execute({
+    mode: "validate",
+    dir: DIR,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  assert.equal(validated.exitCode, 0, formatReport(validated.report));
+  assertNoCustomerData(formatReport(validated.report));
+  const meta = await testStore.get("por-import/meta.json");
+  meta.tables.find((table) => table.table === "ItemFile").fileRows = 1;
+  await testStore.set("por-import/meta.json", meta);
+  const failed = await execute({
+    mode: "validate",
+    dir: DIR,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  assert.equal(failed.exitCode, 1);
+  assert.ok(failed.report.problems.some((problem) => problem.code === "MANIFEST"));
+});
+
+test("checksum mismatch is a validation error and writes nothing", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "por-export-"));
+  const source = await readFile(path.join(DIR, "manifest.json"), "utf8");
+  const manifest = JSON.parse(source);
+  const item = manifest.tables.find((table) => table.table === "ItemFile");
+  item.sha256 = "deadbeef";
+  await writeFile(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+  for (const table of manifest.tables) {
+    if (table.table === "ItemFile") continue;
+  }
+  const { cpSync } = await import("node:fs");
+  cpSync(DIR, dir, { recursive: true });
+  await writeFile(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+  const testStore = memoryStore();
+  const result = await execute({
+    mode: "import",
+    dir,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.report.wrote, false);
+  assert.equal(await testStore.get("por-snapshot.json"), null);
+  assertNoCustomerData(formatReport(result.report));
+});
+
+test("duplicate customer keys collapse instead of duplicating", () => {
+  const projected = projectCustomers(
+    ["KEY", "Name", "CurrentBalance", "AgeDate"],
+    [
+      { KEY: "7", Name: "First", CurrentBalance: "10", AgeDate: "2026-12-01" },
+      { KEY: "7", Name: "Second", CurrentBalance: "25", AgeDate: "2026-12-01" },
+    ],
+  );
+  assert.equal(projected.rows.length, 1);
+  assert.equal(projected.rows[0].currentBalance, 25);
+  assert.ok(projected.problems.some((problem) => problem.code === "DUPLICATE_KEY"));
+  assert.equal(JSON.stringify(projected.problems).includes("First"), false);
+  assert.equal(JSON.stringify(projected.problems).includes("Second"), false);
+});
+
+test("sensitive payment columns are not stored", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "por-pay-"));
+  const { cpSync } = await import("node:fs");
+  cpSync(DIR, dir, { recursive: true });
+  const header = "Date,Amount,CNTR,CusKey,CardNumber\n";
+  const body = await readFile(path.join(dir, "PaymentFile.csv"), "utf8");
+  const lines = body.trimEnd().split("\n");
+  const next = [header.trimEnd(), ...lines.slice(1).map((line) => `${line},CARD-REDACT-ME`)].join("\n") + "\n";
+  await writeFile(path.join(dir, "PaymentFile.csv"), next);
+  const { createHash } = await import("node:crypto");
+  const { parseCsv } = await import("./por-import/csv.mjs");
+  const buf = await readFile(path.join(dir, "PaymentFile.csv"));
+  const manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
+  const pay = manifest.tables.find((table) => table.table === "PaymentFile");
+  pay.sha256 = createHash("sha256").update(buf).digest("hex");
+  pay.rows = parseCsv(buf.toString("utf8")).rowCount;
+  await writeFile(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+  const testStore = memoryStore();
+  const result = await execute({
+    mode: "import",
+    dir,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  assert.equal(result.exitCode, 0, formatReport(result.report));
+  const payments = await testStore.get("por-import/payments/0001.json");
+  assert.equal(JSON.stringify(payments).includes("CARD-REDACT-ME"), false);
+  assert.match(formatReport(result.report), /ignored 1 column/);
+});
+
+test("promote copies TEST onto LIVE once and leaves unrelated keys", async () => {
+  const testStore = memoryStore();
+  const liveStore = memoryStore();
+  await liveStore.set("emails/inbox.json", { keep: true });
+  const imported = await execute({
+    mode: "import",
+    dir: DIR,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  assert.equal(imported.exitCode, 0);
+  const refused = await execute({
+    mode: "promote",
+    target: "live",
+    confirmLive: false,
+    testStore: { store: testStore, label: "memory test" },
+    liveStore: { store: liveStore, label: "memory live" },
+  });
+  assert.equal(refused.exitCode, 1);
+  assert.equal(await liveStore.get("por-snapshot.json"), null);
+  const promoted = await execute({
+    mode: "promote",
+    target: "live",
+    confirmLive: true,
+    testStore: { store: testStore, label: "memory test" },
+    liveStore: { store: liveStore, label: "memory live" },
+  });
+  assert.equal(promoted.exitCode, 0, formatReport(promoted.report));
+  assertNoCustomerData(formatReport(promoted.report));
+  const liveCustomers = await liveStore.get("por-import/customers/0001.json");
+  assert.equal(liveCustomers.customers.length, 4);
+  const again = await execute({
+    mode: "promote",
+    target: "live",
+    confirmLive: true,
+    testStore: { store: testStore, label: "memory test" },
+    liveStore: { store: liveStore, label: "memory live" },
+  });
+  assert.equal(again.exitCode, 0, formatReport(again.report));
+  assert.equal((await liveStore.get("por-import/customers/0001.json")).customers.length, 4);
+  assert.deepEqual(await liveStore.get("emails/inbox.json"), { keep: true });
+  assert.equal((await liveStore.get("por-import/meta.json")).promotedAt != null, true);
+});
+
+test("live import without --confirm-live writes nothing", async () => {
+  const liveStore = memoryStore();
+  const result = await execute({
+    mode: "import",
+    dir: DIR,
+    target: "live",
+    asOf: AS_OF,
+    confirmLive: false,
+    liveStore: { store: liveStore, label: "memory live" },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.report.wrote, false);
+  assert.equal(await liveStore.get("por-snapshot.json"), null);
+});
+
+test("cli dry-run does not print customer data", () => {
+  const res = spawnSync(
+    process.execPath,
+    [
+      "scripts/import-por-export.mjs",
+      "--dir",
+      "fixtures/por-export",
+      "--dry-run",
+      "--as-of",
+      AS_OF,
+    ],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        UPSTASH_REDIS_REST_URL: "",
+        UPSTASH_REDIS_REST_TOKEN: "",
+        KV_REST_API_URL: "",
+        KV_REST_API_TOKEN: "",
+        POR_IMPORT_REDIS_REST_URL: "",
+        POR_IMPORT_REDIS_REST_TOKEN: "",
+      },
+    },
+  );
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  assertNoCustomerData(res.stdout);
+  assert.match(res.stdout, /Wrote: no/);
+  assert.match(res.stdout, /customers: 4/);
+});

@@ -11,6 +11,7 @@ import { MarketingSection } from "@/app/components/dashboard/marketing-section";
 import { HiringSection } from "@/app/components/dashboard/hiring-section";
 import { ReportsSection } from "@/app/components/dashboard/reports-section";
 import { InventorySection } from "@/app/components/dashboard/inventory-section";
+import { PorImportSection } from "@/app/components/dashboard/por-import-section";
 import { CommandCenterHeader } from "@/app/components/dashboard/page-header";
 import { LiveNotifications } from "@/app/components/dashboard/live-notifications";
 import { Sidebar, MobileBottomNav } from "@/app/components/dashboard/sidebar";
@@ -119,6 +120,7 @@ export default function PartyPerfectDashboard() {
   const [inventoryPorMeta, setInventoryPorMeta] = useState<PorSyncMeta | null>(
     null,
   );
+  const [porDataTarget, setPorDataTarget] = useState<"test" | "live">("live");
   const [emails, setEmails] = useState<EmailItem[]>([]);
   const [emailAccounts, setEmailAccounts] = useState<EmailAccount[]>([]);
   const [emailConnection, setEmailConnection] =
@@ -407,6 +409,9 @@ export default function PartyPerfectDashboard() {
       setInventory(nextInventory.value.inventory);
       setInventorySource(nextInventory.value.source ?? "local");
       setInventoryPorMeta(nextInventory.value.por ?? null);
+      setPorDataTarget(
+        nextInventory.value.dataTarget === "test" ? "test" : "live",
+      );
     }
     if (nextBookkeeping.status === "fulfilled") {
       setBookkeeping(nextBookkeeping.value.bookkeeping);
@@ -461,7 +466,8 @@ export default function PartyPerfectDashboard() {
       section === "bookkeeping" ||
       section === "marketing" ||
       section === "hiring" ||
-      section === "reports"
+      section === "reports" ||
+      section === "por-import"
     ) {
       handleNavigate(section as NavSection);
     }
@@ -759,6 +765,7 @@ export default function PartyPerfectDashboard() {
             inventory={inventory}
             source={inventorySource}
             porMeta={inventoryPorMeta}
+            dataTarget={porDataTarget}
             showRates={ownerUnlocked && canViewFinancials(userRole)}
             onCreateItem={async (input) => {
               await createInventoryItem(input);
@@ -888,6 +895,7 @@ export default function PartyPerfectDashboard() {
             onAskMadison={openMadisonChat}
             porMeta={inventoryPorMeta}
             catalogSource={inventorySource}
+            dataTarget={porDataTarget}
           />
         );
       case "quoting":
@@ -895,6 +903,7 @@ export default function PartyPerfectDashboard() {
           <QuotingSection
             createdBy={userRole === "owner" ? "owner" : "showroom"}
             porMeta={inventoryPorMeta}
+            dataTarget={porDataTarget}
           />
         );
       case "marketing":
@@ -935,12 +944,19 @@ export default function PartyPerfectDashboard() {
             }
           />
         );
+      case "por-import":
+        return (
+          <PorImportSection
+            showFinancials={ownerUnlocked && canViewFinancials(userRole)}
+          />
+        );
       case "bookkeeping":
         return (
           <BookkeepingSection
             entries={bookkeeping}
             source={bookkeepingSource}
             porMeta={bookkeepingPorMeta}
+            dataTarget={porDataTarget}
             onCreateEntry={async (input) => {
               await createBookkeepingEntry(input);
               await refreshAll();
@@ -1019,6 +1035,11 @@ export default function PartyPerfectDashboard() {
           notifications={notifications}
           onDismiss={dismissNotification}
         />
+        {porDataTarget === "test" && (
+          <div className="border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-100">
+            Showing the TEST Point of Rental import. Live data is unchanged until you promote.
+          </div>
+        )}
         <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-3 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-8 lg:pb-6">
           {renderMainContent()}
         </main>

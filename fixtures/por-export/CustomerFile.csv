@@ -1,0 +1,5 @@
+KEY,Name,Phone,Email,City,Inactive,CurrentBalance,AgeDate,QtyOut
+101,Avery Quinn,918-555-0191,avery.quinn@example.test,Tulsa,0,120.00,2026-11-01,2
+102,Blake Morgan,918-555-0192,blake.morgan@example.test,Broken Arrow,0,0,2026-12-01,0
+103,Casey Nolan,918-555-0193,casey.nolan@example.test,Owasso,1,50.00,2026-10-01,0
+104,Drew Patel,918-555-0194,drew.patel@example.test,Bixby,0,400.00,2026-06-01,0

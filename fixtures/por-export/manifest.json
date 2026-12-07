@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "database": "POR",
+  "exportedAt": "2026-12-07T00:00:00.000Z",
+  "tables": [
+    {
+      "schema": "dbo",
+      "table": "CallLog",
+      "file": "CallLog.csv",
+      "rows": 1,
+      "sha256": "8daa463f0755c2ede25be034a6e1bab1b5ebb3446adebb252ed0aad4febd64b1"
+    },
+    {
+      "schema": "dbo",
+      "table": "ContractFile",
+      "file": "ContractFile.csv",
+      "rows": 4,
+      "sha256": "dabcadacf5ef10ecfb844c738e6bef18e510fc83907d741c8694c2c82cd009e7"
+    },
+    {
+      "schema": "dbo",
+      "table": "CustomerEdit",
+      "file": "CustomerEdit.csv",
+      "rows": 1,
+      "sha256": "ec9a26207869bfee057fdd94b985d17c07574aa6e2394d7699fa06af7f3f24e0"
+    },
+    {
+      "schema": "dbo",
+      "table": "CustomerFile",
+      "file": "CustomerFile.csv",
+      "rows": 4,
+      "sha256": "d5014c58221bc5ea4b13b5c0fc1f959d833e180a0d093032a4f051286b5eb9b3"
+    },
+    {
+      "schema": "dbo",
+      "table": "ItemEdit",
+      "file": "ItemEdit.csv",
+      "rows": 1,
+      "sha256": "6b683c4a6d23a80478fae9da94a70299aba4e259b21d07f8a444e4377aef48b0"
+    },
+    {
+      "schema": "dbo",
+      "table": "ItemFile",
+      "file": "ItemFile.csv",
+      "rows": 7,
+      "sha256": "b2e961237841e839c95f110384db1a1096dc642bbe336cf8928cbab207cf0cd4"
+    },
+    {
+      "schema": "dbo",
+      "table": "PaymentFile",
+      "file": "PaymentFile.csv",
+      "rows": 4,
+      "sha256": "ea630803ea745c020fe3e824689e2e162786472900f3fa3a29147e74ecbb5fc0"
+    },
+    {
+      "schema": "dbo",
+      "table": "TransactionItems",
+      "file": "TransactionItems.csv",
+      "rows": 7,
+      "sha256": "7948510aa6f7e7c9adad7cf71720173d3ed32a957ddddb84613dc82d717fe6a0"
+    },
+    {
+      "schema": "dbo",
+      "table": "Transactions",
+      "file": "Transactions.csv",
+      "rows": 6,
+      "sha256": "08ada2274ae665fe5ad0f86aead440b53e2a137116b311c92440c97638502235"
+    }
+  ]
+}

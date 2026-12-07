@@ -20,6 +20,7 @@ import {
   defaultModelForAgent,
   slugify,
 } from "./seed";
+import { porDataTarget } from "./por-data-target";
 import {
   bookkeepingFromPorSnapshot,
   getPorSnapshot,
@@ -528,6 +529,10 @@ export async function updateTask(
 
 export async function listInventory(): Promise<InventoryItem[]> {
   const por = await getPorSnapshot();
+  if (porDataTarget() === "test") {
+    if (!por?.inventory) return [];
+    return inventoryFromPorSnapshot(por);
+  }
   if (por?.inventory) {
     const fromPor = inventoryFromPorSnapshot(por);
     if (fromPor.length > 0) return fromPor;

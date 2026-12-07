@@ -1,5 +1,7 @@
 import { readDurableJson, writeDurableJson } from "@/lib/durable-json";
 import { getPorCatalog } from "@/lib/por-catalog";
+import { porDataTarget } from "@/lib/por-data-target";
+import { readTestPorJson } from "@/lib/por-import-read";
 import type { PorReservation, PorReservationState } from "@/lib/types";
 
 /**
@@ -49,6 +51,14 @@ export async function savePorReservations(
 }
 
 export async function getReservations(): Promise<PorReservationState> {
+  if (porDataTarget() === "test") {
+    const s = await readTestPorJson<PorReservationState>(KEY, empty());
+    return {
+      ...empty(),
+      ...s,
+      reservations: Array.isArray(s?.reservations) ? s.reservations : [],
+    };
+  }
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.state;
   const s = await readDurableJson<PorReservationState>(KEY, empty());
   const safe: PorReservationState = {

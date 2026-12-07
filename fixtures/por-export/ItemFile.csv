@@ -1,0 +1,8 @@
+KEY,Name,Category,NUM,QTY,QYOT,RATE1,SELL,Inactive
+CHR-1,White Folding Chair,Seating,1001,100,10,2.50,0,0
+TNT-1,Frame Tent 20x20,Tents,2001,4,1,150,0,0
+FEE-1,Mileage Delivery Fee,FEE - Delivery,9001,999999,500000,3.50,0,0
+DISC-1,Courtesy Discount,DISCOUNT,9002,10,0,0,0,0
+CHR-OLD,Retired Chair,Seating,1002,5,0,1.00,0,1
+LIN-1,Ivory Napkin,Linen,3001,40,40,8,0,0
+SVC-1,Tulsa Delivery & Pick Up,Service,9003,1,0,75,0,0

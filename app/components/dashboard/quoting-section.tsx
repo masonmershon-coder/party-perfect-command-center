@@ -113,9 +113,11 @@ function statusClass(s: QuoteQueueStatus) {
 export function QuotingSection({
   createdBy = "showroom",
   porMeta = null,
+  dataTarget = "live",
 }: {
   createdBy?: string;
   porMeta?: PorSyncMeta | null;
+  dataTarget?: "test" | "live";
 }) {
   const [screen, setScreen] = useState<Screen>("queue");
   const [step, setStep] = useState<BuilderStep>("capture");
@@ -783,6 +785,7 @@ export function QuotingSection({
             : catalogMeta
         }
         label="catalog"
+        dataTarget={dataTarget}
       />
       {catalogSynced === false ? (
         <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">

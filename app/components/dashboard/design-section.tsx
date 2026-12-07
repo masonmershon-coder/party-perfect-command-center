@@ -31,10 +31,12 @@ export function DesignSection({
   onAskMadison,
   porMeta = null,
   catalogSource = "local",
+  dataTarget = "live",
 }: {
   onAskMadison?: () => void;
   porMeta?: PorSyncMeta | null;
   catalogSource?: "por" | "local";
+  dataTarget?: "test" | "live";
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [assets, setAssets] = useState<DesignAsset[]>([]);
@@ -374,6 +376,7 @@ export function DesignSection({
         source={catalogSource}
         porMeta={porMeta}
         label="catalog"
+        dataTarget={dataTarget}
       />
 
       <ConfirmDialog

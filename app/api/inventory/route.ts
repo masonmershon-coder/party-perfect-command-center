@@ -1,3 +1,4 @@
+import { porDataTarget } from "@/lib/por-data-target";
 import { isAuthError, requireSession } from "@/lib/server-auth";
 import { getPorSnapshot, getPorSyncMeta } from "@/lib/por-snapshot";
 import {
@@ -23,6 +24,7 @@ export async function GET() {
     inventory: rows,
     source: porMeta.present ? "por" : "local",
     por: porMeta,
+    dataTarget: porDataTarget(),
   });
 }
 

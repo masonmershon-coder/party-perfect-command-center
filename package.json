@@ -11,7 +11,9 @@
     "meta:push-env": "node scripts/push-meta-env-vercel.mjs",
     "store:migrate": "node --env-file=.env.local scripts/migrate-blob-to-redis.mjs",
     "jobs:migrate": "node --env-file=.env.local scripts/migrate-jobs-append.mjs",
-    "por:health": "node scripts/check-por-health.mjs"
+    "por:health": "node scripts/check-por-health.mjs",
+    "por:import": "node scripts/import-por-export.mjs",
+    "por:import:test": "node --test scripts/por-import.test.mjs"
   },
   "engines": {
     "node": ">=20"

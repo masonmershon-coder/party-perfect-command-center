@@ -350,6 +350,18 @@ async function hydrateIntoRedis<T>(key: string, fallback: T): Promise<T> {
  * Read JSON by relative key.
  * Preference: memory → Redis → Blob/local hydrate → Blob → local.
  */
+/**
+ * Read JSON, skipping the short in-memory cache.
+ * Time clock punches must not be overwritten by a stale isolate cache.
+ */
+export async function readDurableJsonFresh<T>(
+  key: string,
+  fallback: T,
+): Promise<T> {
+  clearMemory(key);
+  return readDurableJson(key, fallback);
+}
+
 export async function readDurableJson<T>(
   key: string,
   fallback: T,
@@ -570,4 +582,5 @@ export const DURABLE_ROOT_KEYS = [
   "por-reservations.json",
   "quotes.json",
   "quote-match-memory.json",
+  "timeclock.json",
 ] as const;

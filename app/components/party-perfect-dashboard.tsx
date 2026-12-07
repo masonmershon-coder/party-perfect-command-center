@@ -18,6 +18,7 @@ import { SocialSection } from "@/app/components/dashboard/social-section";
 import { DesignSection } from "@/app/components/dashboard/design-section";
 import { QuotingSection } from "@/app/components/dashboard/quoting-section";
 import { TasksSection } from "@/app/components/dashboard/tasks-section";
+import { TimeClockSection } from "@/app/components/dashboard/time-clock-section";
 import { VersionBadge } from "@/app/components/dashboard/version-badge";
 import type { EmailAccount, EmailConnectionInfo } from "@/lib/email-accounts";
 import {
@@ -461,7 +462,8 @@ export default function PartyPerfectDashboard() {
       section === "bookkeeping" ||
       section === "marketing" ||
       section === "hiring" ||
-      section === "reports"
+      section === "reports" ||
+      section === "timeclock"
     ) {
       handleNavigate(section as NavSection);
     }
@@ -900,6 +902,13 @@ export default function PartyPerfectDashboard() {
       case "marketing":
         return (
           <MarketingSection marketing={marketing} />
+        );
+      case "timeclock":
+        return (
+          <TimeClockSection
+            isOwner={ownerUnlocked}
+            onRequestOwner={() => openOwnerPin(null)}
+          />
         );
       case "hiring":
         return (

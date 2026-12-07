@@ -2,6 +2,7 @@ import { isPorSyncConfigured } from "@/lib/por-snapshot";
 import {
   clearReservationsCache,
   isValidPorReservationState,
+  normalizePorReservationState,
   savePorReservations,
 } from "@/lib/por-availability";
 import type { PorReservationState } from "@/lib/types";
@@ -19,7 +20,7 @@ function authorize(request: Request) {
 }
 
 /**
- * ENTERPRISE sync: future TransactionItems+Transactions → Redis por-reservations.json.
+ * ENTERPRISE sync: open reservation lines, including out-status lines up to 120 days past pickup.
  * Authorization: Bearer POR_SYNC_SECRET
  */
 export async function POST(request: Request) {
@@ -45,11 +46,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const state: PorReservationState = {
+    const state: PorReservationState = normalizePorReservationState({
       ...body,
       syncedAt: body.syncedAt || new Date().toISOString(),
       source: body.source || "ENTERPRISE Sync-PorSnapshot",
-    };
+    });
     clearReservationsCache();
     await savePorReservations(state);
 

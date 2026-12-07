@@ -23,6 +23,7 @@ export const navItems: {
   { id: "design", label: "Design Studio", icon: "◐" },
   { id: "quoting", label: "Quoting", icon: "◇" },
   { id: "inventory", label: "Inventory", icon: "▣" },
+  { id: "eod", label: "End of Day", icon: "✔" },
   { id: "bookkeeping", label: "Bookkeeping", icon: "◈", ownerOnly: true },
   { id: "marketing", label: "Marketing / Ads", icon: "◉", ownerOnly: true },
   { id: "hiring", label: "Hiring", icon: "✎" },

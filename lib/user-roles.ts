@@ -51,6 +51,7 @@ export function canAccessSection(
     "quoting",
     "inventory",
     "hiring",
+    "eod",
   ]);
   if (role === "owner") return true;
   return employeeAllowed.has(section);

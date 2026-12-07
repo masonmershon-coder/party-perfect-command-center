@@ -1,6 +1,7 @@
 "use client";
 
 import { CatchUpPanel } from "@/app/components/dashboard/catch-up-panel";
+import { EodAuditCard } from "@/app/components/dashboard/eod-audit-section";
 import { PageHeader } from "@/app/components/dashboard/page-header";
 import { StatusBadge } from "@/app/components/status-badge";
 import { MADISON_COMMS_AGENT_ID, MIKE_OPERATIONS_AGENT_ID } from "@/lib/seed";
@@ -20,6 +21,7 @@ export function DashboardHome({
   onNavigateEmails,
   onNavigateSocial,
   onNavigateReports,
+  onNavigateEod,
   onCatchUpOpen,
   onSelectAgent,
 }: {
@@ -35,6 +37,7 @@ export function DashboardHome({
   onNavigateEmails: () => void;
   onNavigateSocial: () => void;
   onNavigateReports: () => void;
+  onNavigateEod: () => void;
   onCatchUpOpen: (item: CatchUpItem, draftReply: boolean) => void;
   onSelectAgent: (agentId: string) => void;
 }) {
@@ -199,6 +202,8 @@ export function DashboardHome({
         </div>
       </section>
 
+      <EodAuditCard onOpen={onNavigateEod} />
+
       <CatchUpPanel variant="dashboard" onOpenItem={onCatchUpOpen} />
 
       <div className="mt-8 grid gap-4 md:grid-cols-2">
@@ -275,6 +280,7 @@ export function DashboardHome({
             {[
               { label: "Open Emails", action: onNavigateEmails },
               { label: "Social Inbox", action: onNavigateSocial },
+              { label: "End of Day", action: onNavigateEod },
               { label: "View Agents", action: onNavigateAgents },
               ...(isOwner
                 ? [{ label: "Saved Reports", action: onNavigateReports }]

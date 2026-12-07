@@ -9,6 +9,7 @@ import { DashboardHome } from "@/app/components/dashboard/dashboard-home";
 import { EmailsSection } from "@/app/components/dashboard/emails-section";
 import { MarketingSection } from "@/app/components/dashboard/marketing-section";
 import { HiringSection } from "@/app/components/dashboard/hiring-section";
+import { EodAuditSection } from "@/app/components/dashboard/eod-audit-section";
 import { ReportsSection } from "@/app/components/dashboard/reports-section";
 import { InventorySection } from "@/app/components/dashboard/inventory-section";
 import { CommandCenterHeader } from "@/app/components/dashboard/page-header";
@@ -461,7 +462,8 @@ export default function PartyPerfectDashboard() {
       section === "bookkeeping" ||
       section === "marketing" ||
       section === "hiring" ||
-      section === "reports"
+      section === "reports" ||
+      section === "eod"
     ) {
       handleNavigate(section as NavSection);
     }
@@ -726,6 +728,7 @@ export default function PartyPerfectDashboard() {
             onNavigateEmails={() => setActiveSection("emails")}
             onNavigateSocial={() => setActiveSection("social")}
             onNavigateReports={() => setActiveSection("reports")}
+            onNavigateEod={() => setActiveSection("eod")}
             onCatchUpOpen={handleCatchUpOpen}
             onSelectAgent={openAgentChat}
           />
@@ -915,6 +918,8 @@ export default function PartyPerfectDashboard() {
             }}
           />
         );
+      case "eod":
+        return <EodAuditSection />;
       case "reports":
         return (
           <ReportsSection

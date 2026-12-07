@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/weekly-recap",
       "schedule": "0 14 * * 1"
+    },
+    {
+      "path": "/api/cron/eod-audit",
+      "schedule": "0 2 * * *"
     }
   ]
 }

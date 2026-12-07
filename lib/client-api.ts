@@ -35,6 +35,7 @@ import type {
   QuoteLineInput,
   QuoteQueueStatus,
   SavedQuote,
+  EodAudit,
 } from "./types";
 import type { EmailAccount, EmailConnectionInfo } from "./email-accounts";
 import { CORE_AGENT_SLUGS } from "@/lib/user-roles";
@@ -738,6 +739,25 @@ export async function deleteJob(
         outcome: options.outcome,
       }),
     }),
+  );
+}
+
+export interface EodAuditPayload {
+  businessDate: string;
+  includeMoney: boolean;
+  preview: EodAudit;
+  savedToday: EodAudit | null;
+  history: EodAudit[];
+  rules: string[];
+}
+
+export async function fetchEodAudit() {
+  return parseJson<EodAuditPayload>(await authFetch("/api/eod-audit"));
+}
+
+export async function saveEodAudit() {
+  return parseJson<EodAuditPayload>(
+    await authFetch("/api/eod-audit", { method: "POST" }),
   );
 }
 

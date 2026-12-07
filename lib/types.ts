@@ -19,6 +19,7 @@ export type NavSection =
   | "marketing"
   | "reports"
   | "hiring"
+  | "eod"
   | "chat";
 
 export type DesignAspectRatio =
@@ -662,10 +663,104 @@ export interface PorReservation {
   status: string;
   /** true = firm hold (Reservation/Order) counts against availability; false = soft quote */
   firm: boolean;
+  /** POR contract id (Transactions.CNTR). Older sync agents omit this. */
+  contractNumber?: string;
+  /**
+   * Set only when the sync actually knows. Missing means "not tracked",
+   * which the end-of-day audit does not treat as a failure.
+   */
+  hasSignature?: boolean;
+  hasPhotos?: boolean;
+}
+
+/** Closed / done POR contract that still shows a balance. Optional sync field. */
+export interface PorClosedContract {
+  contractNumber: string;
+  customerName?: string;
+  balance: number;
+  status: string;
+  endDate?: string;
 }
 
 export interface PorReservationState {
   reservations: PorReservation[];
   syncedAt: string;
   source: string;
+  /** Optional. Empty or missing when the ENTERPRISE agent has not learned the columns. */
+  closedWithBalance?: PorClosedContract[];
+}
+
+export type EodSeverity = "action" | "watch" | "info" | "ok";
+
+export type EodLineKind =
+  | "out"
+  | "due-back"
+  | "overdue"
+  | "not-out"
+  | "quote";
+
+export type EodAuditStatus = "clear" | "attention" | "no-data";
+
+export type EodGeneratedBy = "cron" | "manual" | "preview";
+
+/** One rental line the closer may need to see. Lists are capped. */
+export interface EodLine {
+  itemKey: string;
+  name: string;
+  qty: number;
+  status: string;
+  statusLabel: string;
+  delivery: string;
+  pickup: string;
+  contractNumber?: string;
+  kind: EodLineKind;
+}
+
+export interface EodFinding {
+  id: string;
+  severity: EodSeverity;
+  title: string;
+  detail: string;
+  /** Dollar amounts or vendor bills. Hidden until an owner unlocks the session. */
+  sensitive?: boolean;
+}
+
+export interface EodAuditSummary {
+  status: EodAuditStatus;
+  headline: string;
+  actionCount: number;
+  watchCount: number;
+  deliveriesScheduled: number | null;
+  pickupsScheduled: number | null;
+  outLines: number;
+  outQty: number;
+  reservedNotOutToday: number;
+  /** Reservations whose delivery date already passed and pickup is still ahead. */
+  reservedLate: number;
+  dueBackOpenLines: number;
+  dueBackOpenQty: number;
+  overdueLines: number;
+  overdueQty: number;
+  quoteLines: number;
+  openContracts: number | null;
+  unitsOut: number | null;
+  collected24h: number | null;
+  openAr: number | null;
+  arCustomers: number | null;
+  reservationTrusted: boolean;
+  snapshotTrusted: boolean;
+}
+
+/** One Tulsa business day's end-of-day audit. Stored in Redis / local JSON. */
+export interface EodAudit {
+  id: string;
+  businessDate: string;
+  generatedAt: string;
+  generatedBy: EodGeneratedBy;
+  reservationSyncedAt: string | null;
+  porSyncedAt: string | null;
+  summary: EodAuditSummary;
+  findings: EodFinding[];
+  lines: EodLine[];
+  text: string;
 }

@@ -568,6 +568,7 @@ export const DURABLE_ROOT_KEYS = [
   "connections.json",
   "por-catalog.json",
   "por-reservations.json",
+  "eod-audits.json",
   "quotes.json",
   "quote-match-memory.json",
 ] as const;

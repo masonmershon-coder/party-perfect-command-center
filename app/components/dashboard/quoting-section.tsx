@@ -1,5 +1,6 @@
 "use client";
 
+import { BookingPilotPanel } from "@/app/components/dashboard/booking-pilot-panel";
 import { PageHeader } from "@/app/components/dashboard/page-header";
 import { ConfirmDialog } from "@/app/components/dashboard/confirm-dialog";
 import { PorSyncBanner } from "@/app/components/dashboard/por-sync-banner";
@@ -768,6 +769,8 @@ export function QuotingSection({
           )
         }
       />
+
+      {screen === "queue" && process.env.NODE_ENV === "development" ? <BookingPilotPanel /> : null}
 
       <PorSyncBanner
         source={catalogSynced === false ? "local" : catalogSource}

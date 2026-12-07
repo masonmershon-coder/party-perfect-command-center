@@ -33,6 +33,9 @@ powershell -ExecutionPolicy Bypass -File .\Install-PorSyncTask.ps1
 3. **Reservations** → `/api/por/sync/reservations`  
    Future `TransactionItems` + `Transactions` (status R/O firm, Q soft). Feeds `/api/quote/availability`.
 
+4. **Deliveries** → `/api/por/sync/deliveries`  
+   Firm contracts (status R/O) with a delivery or pickup in the last day through the next 21 days. The script looks up name, phone, and address columns that actually exist, then the Command Center delivery board keeps driver status, truck, and photos when the next sync arrives. A failed column lookup logs a warning and does not block inventory sync. Copy this folder to ENTERPRISE again so the new push runs.
+
 If `ContractFile` / `Transactions` columns differ, those blocks log a WARN and the main inventory sync still works.
 
 ## Safety

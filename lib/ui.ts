@@ -16,6 +16,7 @@ export const navItems: {
   ownerOnly?: boolean;
 }[] = [
   { id: "dashboard", label: "Dashboard", icon: "▦" },
+  { id: "deliveries", label: "Deliveries", icon: "⛟" },
   { id: "agents", label: "Agents", icon: "◎" },
   { id: "tasks", label: "Tasks", icon: "☑" },
   { id: "emails", label: "Emails", icon: "✉" },

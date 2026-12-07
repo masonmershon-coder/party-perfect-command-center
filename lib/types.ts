@@ -8,6 +8,7 @@ export type MessageRole = "user" | "assistant" | "system";
 
 export type NavSection =
   | "dashboard"
+  | "deliveries"
   | "agents"
   | "tasks"
   | "inventory"

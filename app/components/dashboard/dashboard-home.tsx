@@ -20,6 +20,7 @@ export function DashboardHome({
   onNavigateEmails,
   onNavigateSocial,
   onNavigateReports,
+  onNavigateDeliveries,
   onCatchUpOpen,
   onSelectAgent,
 }: {
@@ -35,6 +36,7 @@ export function DashboardHome({
   onNavigateEmails: () => void;
   onNavigateSocial: () => void;
   onNavigateReports: () => void;
+  onNavigateDeliveries: () => void;
   onCatchUpOpen: (item: CatchUpItem, draftReply: boolean) => void;
   onSelectAgent: (agentId: string) => void;
 }) {
@@ -167,10 +169,12 @@ export function DashboardHome({
             {
               label: "Deliveries today",
               value: porLive ? String(por?.deliveriesToday ?? "—") : "—",
+              onClick: onNavigateDeliveries,
             },
             {
               label: "Returns due",
               value: porLive ? String(por?.returnsDueToday ?? "—") : "—",
+              onClick: onNavigateDeliveries,
             },
             ...(isOwner
               ? [
@@ -183,19 +187,35 @@ export function DashboardHome({
                   },
                 ]
               : []),
-          ].map((item) => (
-            <div
-              key={item.label}
-              className="rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)] px-4 py-3"
-            >
-              <p className="text-[10px] uppercase tracking-wider text-[var(--pp-text-muted)]">
-                {item.label}
-              </p>
-              <p className="mt-2 text-xl font-semibold pp-accent-text">
-                {item.value}
-              </p>
-            </div>
-          ))}
+          ].map((item) => {
+            const body = (
+              <>
+                <p className="text-[10px] uppercase tracking-wider text-[var(--pp-text-muted)]">
+                  {item.label}
+                </p>
+                <p className="mt-2 text-xl font-semibold pp-accent-text">
+                  {item.value}
+                </p>
+              </>
+            );
+            return item.onClick ? (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)] px-4 py-3 text-left transition hover:border-[var(--pp-accent)]"
+              >
+                {body}
+              </button>
+            ) : (
+              <div
+                key={item.label}
+                className="rounded-xl border border-[var(--pp-border)] bg-[var(--pp-bg)] px-4 py-3"
+              >
+                {body}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -273,6 +293,7 @@ export function DashboardHome({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {[
+              { label: "Delivery board", action: onNavigateDeliveries },
               { label: "Open Emails", action: onNavigateEmails },
               { label: "Social Inbox", action: onNavigateSocial },
               { label: "View Agents", action: onNavigateAgents },

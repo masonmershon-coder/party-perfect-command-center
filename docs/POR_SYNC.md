@@ -25,6 +25,7 @@ POR SQL (localhost\SQLEXP)
 - `POST /api/por/sync` — push ops snapshot (`PorSnapshot` v1)
 - `POST /api/por/sync/catalog` — push full active catalog (`PorCatalogState`, must include `num`)
 - `POST /api/por/sync/reservations` — push future reservation lines (`PorReservationState`)
+- `POST /api/por/sync/deliveries` — push contract delivery/pickup jobs for the route board (optional; older agents skip it)
 
 All POSTs: `Authorization: Bearer <POR_SYNC_SECRET>`
 

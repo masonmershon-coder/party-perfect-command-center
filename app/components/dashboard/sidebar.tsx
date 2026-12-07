@@ -186,7 +186,7 @@ export function MobileBottomNav({
     badge?: number;
   }[] = [
     { id: "dashboard", label: "Home", icon: "▦" },
-    { id: "design", label: "Design", icon: "◐" },
+    { id: "deliveries", label: "Route", icon: "⛟" },
     {
       id: "emails",
       label: "Email",

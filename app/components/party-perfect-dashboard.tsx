@@ -17,6 +17,7 @@ import { Sidebar, MobileBottomNav } from "@/app/components/dashboard/sidebar";
 import { SocialSection } from "@/app/components/dashboard/social-section";
 import { DesignSection } from "@/app/components/dashboard/design-section";
 import { QuotingSection } from "@/app/components/dashboard/quoting-section";
+import { DeliverySection } from "@/app/components/dashboard/delivery-section";
 import { TasksSection } from "@/app/components/dashboard/tasks-section";
 import { VersionBadge } from "@/app/components/dashboard/version-badge";
 import type { EmailAccount, EmailConnectionInfo } from "@/lib/email-accounts";
@@ -453,6 +454,7 @@ export default function PartyPerfectDashboard() {
       section === "social" ||
       section === "design" ||
       section === "quoting" ||
+      section === "deliveries" ||
       section === "emails" ||
       section === "dashboard" ||
       section === "agents" ||
@@ -726,6 +728,7 @@ export default function PartyPerfectDashboard() {
             onNavigateEmails={() => setActiveSection("emails")}
             onNavigateSocial={() => setActiveSection("social")}
             onNavigateReports={() => setActiveSection("reports")}
+            onNavigateDeliveries={() => setActiveSection("deliveries")}
             onCatchUpOpen={handleCatchUpOpen}
             onSelectAgent={openAgentChat}
           />
@@ -897,6 +900,8 @@ export default function PartyPerfectDashboard() {
             porMeta={inventoryPorMeta}
           />
         );
+      case "deliveries":
+        return <DeliverySection />;
       case "marketing":
         return (
           <MarketingSection marketing={marketing} />

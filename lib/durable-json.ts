@@ -350,6 +350,19 @@ async function hydrateIntoRedis<T>(key: string, fallback: T): Promise<T> {
  * Read JSON by relative key.
  * Preference: memory → Redis → Blob/local hydrate → Blob → local.
  */
+/**
+ * Read JSON, skipping the warm-isolate cache.
+ * Delivery status is edited by several people at once — a 45s memory hit
+ * would hide a driver's tap from the office.
+ */
+export async function readDurableJsonFresh<T>(
+  key: string,
+  fallback: T,
+): Promise<T> {
+  clearMemory(key);
+  return readDurableJson(key, fallback);
+}
+
 export async function readDurableJson<T>(
   key: string,
   fallback: T,

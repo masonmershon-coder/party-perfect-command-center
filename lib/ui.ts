@@ -22,6 +22,7 @@ export const navItems: {
   { id: "social", label: "Social Media", icon: "✦" },
   { id: "design", label: "Design Studio", icon: "◐" },
   { id: "quoting", label: "Quoting", icon: "◇" },
+  { id: "bookings", label: "Bookings", icon: "◆" },
   { id: "inventory", label: "Inventory", icon: "▣" },
   { id: "bookkeeping", label: "Bookkeeping", icon: "◈", ownerOnly: true },
   { id: "marketing", label: "Marketing / Ads", icon: "◉", ownerOnly: true },

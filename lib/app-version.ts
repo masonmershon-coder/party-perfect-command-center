@@ -1,13 +1,14 @@
 /** Single source of truth for Command Center + Jobs release metadata. */
-export const APP_VERSION = "1.8.4";
+export const APP_VERSION = "1.9.0";
 
 /** ISO date of this release (YYYY-MM-DD). */
-export const APP_RELEASED_AT = "2026-08-10";
+export const APP_RELEASED_AT = "2026-12-07";
 
 export const APP_RELEASE_LABEL = `v${APP_VERSION} · ${APP_RELEASED_AT}`;
 
 export const APP_RELEASE_NOTES = {
   commandCenter: [
+    "Delivery board: assign trucks and stop order, drivers update the route from a phone",
     "Server cookie login (AUTH_PASSWORD) — fixes stuck “Checking session” / login 500",
     "API routes gated with session auth; owner PIN for bookkeeping/reports",
     "Quoting: glassware rack sizing, stronger catalog search, confirm dialogs",

@@ -5,6 +5,7 @@ import { LiveMikeStatus } from "@/app/components/dashboard/live-mike-status";
 import { UserRoleSwitcher } from "@/app/components/dashboard/user-role-switcher";
 import { PartyPerfectLogo } from "@/app/components/dashboard/party-perfect-logo";
 import { ThemeToggle } from "@/app/components/theme-toggle";
+import { APP_VERSION } from "@/lib/app-version";
 import { BRAND } from "@/lib/brand";
 import { formatTime } from "@/lib/ui";
 
@@ -127,7 +128,10 @@ export function CommandCenterHeader({
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[10px] font-semibold uppercase tracking-[0.2em] pp-accent-text">
-            Party Perfect
+            Party Perfect{" "}
+            <span className="normal-case tracking-normal text-[var(--pp-text-muted)]">
+              v{APP_VERSION}
+            </span>
           </p>
           <h1 className="truncate text-base font-semibold text-[var(--pp-text)]">
             {sectionLabel || BRAND.commandCenter}

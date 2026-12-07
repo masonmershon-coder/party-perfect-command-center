@@ -15,6 +15,7 @@ export type NavSection =
   | "social"
   | "design"
   | "quoting"
+  | "bookings"
   | "bookkeeping"
   | "marketing"
   | "reports"

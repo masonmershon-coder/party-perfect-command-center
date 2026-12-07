@@ -14,6 +14,7 @@ import {
   matchQuotePhoto,
   QuoteOverbookedError,
   rememberQuoteMatchApi,
+  bookingFromQuote,
   saveQuoteToQueue,
   searchPorCatalogApi,
   updateSavedQuoteApi,
@@ -140,6 +141,7 @@ export function QuotingSection({
   >([]);
   const [catalogSynced, setCatalogSynced] = useState<boolean | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SavedQuote | null>(null);
+  const [holdingId, setHoldingId] = useState<string | null>(null);
 
   const [customer, setCustomer] = useState<QuoteCustomerEvent>(emptyCustomer());
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -819,8 +821,8 @@ export function QuotingSection({
             <strong className="text-[var(--pp-text)]">Reviewed</strong> = checked
             (overbook guard runs) ·{" "}
             <strong className="text-[var(--pp-text)]">Sent</strong> = email/ticket
-            went to the client. Nothing here enters POR automatically — use the
-            printable ticket until Phase C.
+            went to the client. <strong className="text-[var(--pp-text)]">Hold inventory</strong>{" "}
+            copies it into Bookings. Confirming it there is what reserves the gear.
           </p>
         </div>
       ) : null}
@@ -833,6 +835,20 @@ export function QuotingSection({
           onRefresh={refreshQueue}
           onOpen={openSaved}
           onDelete={(row) => setDeleteTarget(row)}
+          holdingId={holdingId}
+          onHold={(id) => {
+            setHoldingId(id);
+            void bookingFromQuote(id)
+              .then((result) => {
+                window.location.assign(
+                  `/?section=bookings&booking=${encodeURIComponent(result.booking.id)}`,
+                );
+              })
+              .catch((err: Error) => {
+                setQueueError(err.message);
+                setHoldingId(null);
+              });
+          }}
           onStatus={async (id, status) => {
             try {
               const result = await updateSavedQuoteApi(id, { status });
@@ -1051,6 +1067,8 @@ function QueueView({
   onOpen,
   onDelete,
   onStatus,
+  onHold,
+  holdingId,
 }: {
   queue: SavedQuote[];
   loading: boolean;
@@ -1059,6 +1077,8 @@ function QueueView({
   onOpen: (row: SavedQuote) => void;
   onDelete: (row: SavedQuote) => void;
   onStatus: (id: string, status: QuoteQueueStatus) => Promise<void>;
+  onHold: (id: string) => void;
+  holdingId: string | null;
 }) {
   return (
     <div className="space-y-4">
@@ -1150,6 +1170,14 @@ function QueueView({
                         onClick={() => onOpen(row)}
                       >
                         Open
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-[var(--pp-accent)]"
+                        disabled={holdingId === row.id}
+                        onClick={() => onHold(row.id)}
+                      >
+                        {holdingId === row.id ? "Holding…" : "Hold inventory"}
                       </button>
                       {row.status === "draft" ? (
                         <button

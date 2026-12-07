@@ -49,6 +49,7 @@ export function canAccessSection(
     "social",
     "design",
     "quoting",
+    "bookings",
     "inventory",
     "hiring",
   ]);

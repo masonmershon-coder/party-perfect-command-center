@@ -1006,3 +1006,290 @@ export async function deleteSavedQuoteApi(id: string) {
     await fetch(`/api/quotes/${id}`, { method: "DELETE" }),
   );
 }
+
+export type BookingAvailabilityLine = {
+  identity: string;
+  name: string;
+  requested: number;
+  qtyOnHand: number;
+  firmHeld: number;
+  softHeld: number;
+  available: number;
+  overbooked: boolean;
+  tight: boolean;
+  shortBy: number;
+  unknownItem: boolean;
+};
+
+export type BookingAvailability = {
+  ok: boolean;
+  summary: string;
+  outDate: string;
+  backDate: string;
+  lines: BookingAvailabilityLine[];
+};
+
+export type BookingRecord = {
+  id: string;
+  number: string;
+  status: "quote" | "reserved" | "out" | "returned" | "cancelled";
+  customerId: string;
+  eventStart: string;
+  eventEnd: string;
+  eventStartTime?: string;
+  bufferDaysBefore: number;
+  bufferDaysAfter: number;
+  outDate: string;
+  backDate: string;
+  fulfillment: "pickup" | "delivery";
+  venue?: string;
+  deliveryAddress?: string;
+  guestCount?: string;
+  notes?: string;
+  salesRep?: string;
+  lines: Array<{
+    id: string;
+    itemId?: string;
+    porKey?: string;
+    porNum?: string;
+    description: string;
+    qty: number;
+    unitRate: number;
+    kind: "product" | "service";
+    lineTotal: number;
+  }>;
+  totals: {
+    productSubtotal: number;
+    serviceSubtotal: number;
+    deliveryFee: number;
+    subtotal: number;
+    salesTax: number;
+    damageWaiver: number;
+    damageWaiverWaived: boolean;
+    total: number;
+    depositDue: number;
+    paid: number;
+    balanceDue: number;
+    depositRemaining: number;
+  };
+  overbookOverride?: { reason: string; by: string; summary: string };
+};
+
+export type BookingWriteBody = {
+  customer: {
+    id?: string;
+    name?: string;
+    phone?: string;
+    email?: string;
+  };
+  eventStart: string;
+  eventEnd?: string;
+  eventStartTime?: string;
+  fulfillment?: "pickup" | "delivery";
+  bufferDaysBefore?: number;
+  bufferDaysAfter?: number;
+  venue?: string;
+  deliveryAddress?: string;
+  guestCount?: string;
+  notes?: string;
+  salesRep?: string;
+  deliveryFee?: number;
+  waiveDamageWaiver?: boolean;
+  lines: Array<{
+    porKey?: string;
+    porNum?: string;
+    itemId?: string;
+    description: string;
+    qty: number;
+    unitRate: number;
+    kind?: "product" | "service";
+  }>;
+};
+
+export class BookingOverbookedError extends Error {
+  availability?: BookingAvailability;
+  constructor(message: string, availability?: BookingAvailability) {
+    super(message);
+    this.name = "BookingOverbookedError";
+    this.availability = availability;
+  }
+}
+
+async function parseBooking<T>(response: Response): Promise<T> {
+  const text = await response.text();
+  let payload: { error?: string; availability?: BookingAvailability } | null = null;
+  if (text.trim()) {
+    try {
+      payload = JSON.parse(text) as { error?: string; availability?: BookingAvailability };
+    } catch {
+      payload = null;
+    }
+  }
+  if (response.status === 409) {
+    throw new BookingOverbookedError(
+      payload?.error || "Overbooked",
+      payload?.availability,
+    );
+  }
+  if (!response.ok) {
+    throw new Error(payload?.error || `Request failed (${response.status}).`);
+  }
+  return payload as T;
+}
+
+export async function fetchBookings() {
+  return parseJson<{
+    rows: Array<{
+      booking: BookingRecord;
+      customerName: string;
+      customerPhone?: string;
+    }>;
+    settings: { includePorHolds: boolean };
+  }>(await fetch("/api/bookings"));
+}
+
+export async function fetchBooking(id: string) {
+  return parseJson<{
+    booking: BookingRecord;
+    customer: { id: string; name: string; phone?: string; email?: string } | null;
+    payments: Array<{
+      id: string;
+      amount: number;
+      method: string;
+      kind: string;
+      paidAt: string;
+      note?: string;
+    }>;
+    history: Array<{
+      id: string;
+      number: string;
+      status: BookingRecord["status"];
+      eventStart: string;
+      eventEnd: string;
+      totals: BookingRecord["totals"];
+    }>;
+  }>(await fetch(`/api/bookings/${id}`));
+}
+
+export async function searchBookingItems(q: string) {
+  const params = new URLSearchParams({ q, limit: "8" });
+  return parseJson<{
+    items: Array<{
+      itemId?: string;
+      porKey: string;
+      porNum: string;
+      name: string;
+      category?: string;
+      qtyOnHand: number;
+      ratePerDay: number;
+      kind: "product" | "service" | "fee";
+      source: "book" | "catalog";
+    }>;
+  }>(await fetch(`/api/bookings/items?${params}`));
+}
+
+export async function searchBookingCustomers(q: string) {
+  const params = new URLSearchParams({ q });
+  return parseJson<{
+    customers: Array<{
+      id: string;
+      name: string;
+      phone?: string;
+      email?: string;
+      recent: Array<{
+        id: string;
+        number: string;
+        status: BookingRecord["status"];
+        eventStart: string;
+        totals: BookingRecord["totals"];
+      }>;
+    }>;
+  }>(await fetch(`/api/bookings/customers?${params}`));
+}
+
+export async function checkBookingAvailability(body: {
+  lines: BookingWriteBody["lines"];
+  eventStart: string;
+  eventEnd?: string;
+  fulfillment?: "pickup" | "delivery";
+  bufferDaysBefore?: number;
+  bufferDaysAfter?: number;
+  excludeBookingId?: string;
+}) {
+  return parseBooking<BookingAvailability>(
+    await fetch("/api/bookings/availability", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+export async function createBooking(body: BookingWriteBody) {
+  return parseBooking<{ booking: BookingRecord; availability: BookingAvailability }>(
+    await fetch("/api/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+export async function saveBooking(id: string, body: BookingWriteBody) {
+  return parseBooking<{ booking: BookingRecord; availability: BookingAvailability }>(
+    await fetch(`/api/bookings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, action: "save" }),
+    }),
+  );
+}
+
+export async function reserveBooking(
+  id: string,
+  override?: { forceOverride?: boolean; overrideReason?: string },
+) {
+  return parseBooking<{ booking: BookingRecord; availability: BookingAvailability }>(
+    await fetch(`/api/bookings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reserve", ...override }),
+    }),
+  );
+}
+
+export async function setBookingStatus(
+  id: string,
+  action: "out" | "returned" | "cancelled" | "quote",
+) {
+  return parseBooking<{ booking: BookingRecord }>(
+    await fetch(`/api/bookings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    }),
+  );
+}
+
+export async function recordBookingPayment(
+  id: string,
+  input: { amount: number; method: string; kind: string; paymentNote?: string },
+) {
+  return parseBooking<{ booking: BookingRecord }>(
+    await fetch(`/api/bookings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "payment", ...input }),
+    }),
+  );
+}
+
+export async function bookingFromQuote(savedQuoteId: string) {
+  return parseBooking<{ booking: BookingRecord; already: boolean }>(
+    await fetch("/api/bookings/from-quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ savedQuoteId }),
+    }),
+  );
+}

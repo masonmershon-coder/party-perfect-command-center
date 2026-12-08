@@ -142,6 +142,8 @@ These files are still checksummed and row-counted when the manifest lists them. 
 
 CSV files may be named `ItemFile.csv`, `dbo.ItemFile.csv`, or `dbo_ItemFile.csv`. UTF-8. UTF-16 is rejected.
 
+Only `ItemFile`, `CustomerFile`, `Transactions`, `TransactionItems`, `PaymentFile`, and `ContractFile` are parsed into rows. Every other file in the manifest, including large ones such as `ItemPicture.csv`, is hashed and row-counted from a stream. The file is never loaded into one string.
+
 ## Where TEST and LIVE live
 
 No new database and no new API key.

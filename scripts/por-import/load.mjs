@@ -1,7 +1,7 @@
-import { access, readdir, readFile } from "node:fs/promises";
+import { access, readdir } from "node:fs/promises";
 import path from "node:path";
-import { looksLikeUtf16, parseCsv } from "./csv.mjs";
-import { readManifest, sha256Buffer } from "./manifest.mjs";
+import { scanCsvFile } from "./csv.mjs";
+import { readManifest } from "./manifest.mjs";
 
 const PREFERRED = {
   ItemFile: "ItemFile",
@@ -136,8 +136,12 @@ export async function loadExport(dir) {
       continue;
     }
 
-    const buffer = await readFile(filePath);
-    if (looksLikeUtf16(buffer)) {
+    // Stream the file. Only the six Command Center tables keep rows.
+    // Everything else (ItemPicture blobs, edit logs, …) is hashed and counted
+    // without ever building one string for the file or for a cell.
+    const retain = Boolean(group.canonical);
+    const scanned = await scanCsvFile(filePath, { retain });
+    if (scanned.utf16) {
       problems.push(
         problem(
           "error",
@@ -148,18 +152,21 @@ export async function loadExport(dir) {
       );
       fileReports.push({
         table: label,
-        action: group.canonical ? "load" : "skip",
+        action: retain ? "load" : "skip",
         fileRows: null,
         manifestRows: group.entry.rows,
-        checksum: "bad-encoding",
+        checksum: group.entry.sha256
+          ? scanned.sha256 === group.entry.sha256
+            ? "ok"
+            : "mismatch"
+          : "absent",
       });
       continue;
     }
 
     let checksum = "absent";
     if (group.entry.sha256) {
-      const actual = sha256Buffer(buffer);
-      checksum = actual === group.entry.sha256 ? "ok" : "mismatch";
+      checksum = scanned.sha256 === group.entry.sha256 ? "ok" : "mismatch";
       if (checksum === "mismatch") {
         problems.push(
           problem(
@@ -181,8 +188,7 @@ export async function loadExport(dir) {
       );
     }
 
-    const retain = Boolean(group.canonical);
-    const parsed = parseCsv(buffer.toString("utf8"), { retain });
+    const parsed = scanned;
     const fileRows = parsed.rowCount;
     if (group.entry.rows == null) {
       problems.push(

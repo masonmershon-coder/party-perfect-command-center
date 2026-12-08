@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { parseCsv } from "./por-import/csv.mjs";
+import { createCsvScanner, parseCsv, scanCsvFile } from "./por-import/csv.mjs";
 import { execute, formatReport } from "./por-import/run.mjs";
 import { memoryStore } from "./por-import/store.mjs";
 import { projectCustomers } from "./por-import/map.mjs";
@@ -332,4 +332,88 @@ test("cli dry-run does not print customer data", () => {
   assertNoCustomerData(res.stdout);
   assert.match(res.stdout, /Wrote: no/);
   assert.match(res.stdout, /customers: 4/);
+});
+
+test("canonical rows survive being split one byte at a time", () => {
+  const scanner = createCsvScanner({ retain: true });
+  const bytes = Buffer.from('CNTR,ITEM,QTY\n5001,"1001",2\r\n');
+  for (const byte of bytes) scanner.push(Buffer.from([byte]));
+  const parsed = scanner.finish();
+  assert.equal(parsed.rowCount, 1);
+  assert.equal(parsed.records[0].CNTR, "5001");
+  assert.equal(parsed.records[0].ITEM, "1001");
+  assert.equal(parsed.records[0].QTY, "2");
+});
+
+test("a skipped blob is counted without building one long string", () => {
+  const scanner = createCsvScanner({ retain: false });
+  const original = Buffer.prototype.toString;
+  Buffer.prototype.toString = function patchedToString(...args) {
+    if (this.length > 64 * 1024) {
+      const error = new Error("string too long");
+      error.code = "ERR_STRING_TOO_LONG";
+      throw error;
+    }
+    return original.apply(this, args);
+  };
+  try {
+    scanner.push(Buffer.from('PictureID,Image\n1,"'));
+    const chunk = Buffer.alloc(256 * 1024, 0x41);
+    chunk[1000] = 0x0a;
+    chunk[1001] = 0x2c;
+    for (let i = 0; i < 8; i++) scanner.push(chunk);
+    scanner.push(Buffer.from('"\n2,"ok"\n'));
+    const parsed = scanner.finish();
+    assert.equal(parsed.rowCount, 2);
+    assert.equal(parsed.records.length, 0);
+    assert.equal(parsed.maxRetainedFieldChars, 0);
+  } finally {
+    Buffer.prototype.toString = original;
+  }
+});
+
+test("dry-run streams a large non-canonical table", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "por-picture-"));
+  const { cpSync } = await import("node:fs");
+  cpSync(DIR, dir, { recursive: true });
+  const picture = path.join(dir, "ItemPicture.csv");
+  const handle = await (await import("node:fs/promises")).open(picture, "w");
+  await handle.write("PictureID,Image\n1,\"");
+  const chunk = Buffer.alloc(512 * 1024, 0x42);
+  chunk[50] = 0x0a;
+  chunk[51] = 0x2c;
+  for (let i = 0; i < 4; i++) await handle.write(chunk);
+  await handle.write("\"\n");
+  await handle.close();
+
+  const scannedFirst = await scanCsvFile(picture, { retain: false });
+  assert.equal(scannedFirst.rowCount, 1);
+  assert.equal(scannedFirst.maxRetainedFieldChars, 0);
+  assert.equal(scannedFirst.records.length, 0);
+
+  const manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
+  manifest.tables.push({
+    schema: "dbo",
+    table: "ItemPicture",
+    file: "ItemPicture.csv",
+    rows: 1,
+    sha256: scannedFirst.sha256,
+  });
+  await writeFile(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+
+  const result = await execute({
+    mode: "dry-run",
+    dir,
+    target: "test",
+    asOf: AS_OF,
+    recentDays: 180,
+  });
+  assert.equal(result.exitCode, 0, formatReport(result.report));
+  const report = result.report.tables.find((table) => table.table === "ItemPicture");
+  assert.equal(report.action, "skip");
+  assert.equal(report.fileRows, 1);
+  assert.equal(report.checksum, "ok");
+  const text = formatReport(result.report);
+  assert.equal(text.includes("BBBB"), false);
+  assertNoCustomerData(text);
 });

@@ -14,7 +14,7 @@ Column names come from `por-sync-agent/Sync-PorSnapshot.ps1`. That script is the
 | Full catalog (quoting / Madison) | `por-catalog.json` | `ItemFile` |
 | Availability holds | `por-reservations.json` | `Transactions` + `TransactionItems` |
 | AR, aging, payment totals | `por-snapshot.json` → `money` | `CustomerFile`, `PaymentFile` |
-| Open quotes / reservations | `por-snapshot.json` → `sales` and `ops` | `ContractFile`, `Transactions` |
+| Open quotes / reservations | `por-snapshot.json` → `sales` and `ops` | `ContractFile` when that table exists, otherwise `Transactions` |
 | Customers, orders, payments for spot-check | `por-import/customers/*`, `por-import/orders/*`, `por-import/payments/*`, `por-import/review.json` | see mapping |
 
 Fee and discount categories are excluded from stock totals the same way the live sync does. `QTY` / `QYOT` above 100,000 are stored as 0 (POR uses those fields as junk counters on fee lines).
@@ -49,7 +49,7 @@ Confirmed by the sync agent:
 | `CurrentBalance` | Balance. Only active customers with a balance above 0 count toward open AR |
 | `AgeDate` | Aging buckets: current (0–30), 31–60, 61–90, 91–120, 120+ |
 | `Inactive` | Skips the customer in AR when `1` |
-| `QtyOut` | Used only if `ContractFile` is missing, as a fallback open-contract count |
+| `QtyOut` | Stored on the customer. Not used as the open-contract count |
 
 Used when the header exists (the sync agent does not select these, but staff need them to spot-check):
 
@@ -88,13 +88,17 @@ Confirmed by the sync agent:
 
 ### ContractFile → quote and reservation counts
 
+This database does not have `ContractFile`. `Contract.csv` is one row of contract legal text (store settings), not a list of jobs. `ContractDetail` and `ContractHeader` are lookup text. None of those are loaded as contracts.
+
+When `ContractFile.csv` really is present, its columns are:
+
 | POR column | Command Center |
 | --- | --- |
 | `Status` | `Q` open quote, `R` open reservation, `R` or `O` open contract |
 | `BegDate` | Quotes whose begin date is within 14 days of the as-of date |
-| `CNTR` | Contract number when you need to line it up with `Transactions` |
+| `CNTR` | Contract number |
 
-Missing `ContractFile` is a warning. The import still runs. Open-contract count then falls back to customers with `QtyOut` > 0.
+When it is absent, those counts come from `Transactions`: not archived, not cancelled, status R/O/Q, and at least one of BegDate, delivery, pickup, or event end on or after the as-of date (a row with no dates still counts as open). Quotes within 14 days use `BegDate`, then `DeliveryDate`, then `EventEndDate`.
 
 ### PaymentFile → payments and revenue
 
@@ -115,30 +119,51 @@ These files are still checksummed and row-counted when the manifest lists them. 
 | --- | --- |
 | `CustomerEdit`, `ItemEdit` | Edit history. Current rows are `CustomerFile` and `ItemFile` |
 | `CallLog` | No call-log screen in Command Center |
+| `Contract`, `ContractDetail`, `ContractHeader` | Legal text and lookup descriptions, not jobs |
 | Any other of the ~521 tables | Not read by the app |
 
 ## Manifest
 
-`manifest.json` in the export folder:
+The export’s `manifest.json` looks like this:
 
 ```json
 {
-  "version": 1,
-  "database": "POR",
-  "exportedAt": "2026-12-07T00:00:00.000Z",
+  "created_at": "2026-12-07T00:00:00.000Z",
+  "source": { "host": "ENTERPRISE", "port": 1433, "database": "POR" },
+  "read_only_enforced": true,
   "tables": [
     {
-      "schema": "dbo",
       "table": "ItemFile",
-      "file": "ItemFile.csv",
-      "rows": 7,
-      "sha256": "<sha256 of the file bytes>"
+      "group": "inventory",
+      "status": "exported",
+      "source_rows": 9000,
+      "written_rows": 9000,
+      "columns_exported": ["KEY", "Name", "QTY"]
     }
   ]
 }
 ```
 
-`manifest.csv` with columns `schema,table,file,rows,sha256` works too. The checksum is SHA-256 of the raw file (CRLF vs LF changes it). `rows` is the number of data rows under the header, not counting a blank trailing line.
+Row checks use `written_rows` (the CSV). If that field is missing, `source_rows` is used, then the older `rows` field. A blank value is not treated as zero. `written_rows: 0` is a real empty table.
+
+Tables whose `status` is not `exported` are not read. A required table (ItemFile, CustomerFile, Transactions, TransactionItems, PaymentFile) that was not exported fails the run. Other not-exported tables are one summary warning.
+
+`row_counts.csv` (`table,status,source_rows,written_rows,match`) fills in a count only when the manifest entry has none.
+
+Checksums are optional. If the manifest has none, that is one warning and row counts are still checked. When a checksum is present it is SHA-256 of the raw file bytes.
+
+An older manifest with `rows` and `sha256` still works:
+
+```json
+{
+  "database": "POR",
+  "tables": [
+    { "table": "ItemFile", "file": "ItemFile.csv", "rows": 7, "sha256": "<hex>" }
+  ]
+}
+```
+
+`manifest.csv` with columns `schema,table,file,rows,sha256` works too. `rows` is the number of data rows under the header. A newline inside quotes counts as one row, not two.
 
 CSV files may be named `ItemFile.csv`, `dbo.ItemFile.csv`, or `dbo_ItemFile.csv`. UTF-8. UTF-16 is rejected.
 
@@ -191,7 +216,14 @@ node --env-file=.env.local scripts/import-por-export.mjs --dir /path/to/por-expo
 node --env-file=.env.local scripts/import-por-export.mjs --dir /path/to/por-export --target test --validate
 ```
 
-Pass means: every manifest table’s file row count and checksum match, the stored source row counts match the manifest, and reading the stored customers / orders / payments back matches the import counts. Stored orders will be **lower** than `Transactions` rows because cancelled and old contracts are not kept. That is expected. `ItemFile` source rows still match the manifest; inactive and blank-name rows are not all shown as rentable items.
+Pass means: every exported table’s file row count matches `written_rows`, checksums match when the manifest has them, and reading the stored customers / orders / payments back matches the import counts. Stored orders will be lower than `Transactions` rows because cancelled and old contracts are not kept. Inactive and blank-name item rows are not all shown as rentable items.
+
+These warnings do not fail the import. They match the live sync rules:
+
+- CSV files sitting in the folder but not listed in the manifest are not read.
+- `ItemFile` rows with `QTY` or `QYOT` over 100,000 are stored as 0 (fee lines use those fields as junk counters).
+- `TransactionItems` rows with qty outside 1–100,000 are left off availability holds.
+- Upcoming contracts with no `DeliveryDate` and no `EventEndDate` are kept on the order list and are not availability holds.
 
 **4. Spot-check in the app**
 

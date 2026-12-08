@@ -132,6 +132,16 @@ function statusLetter(status) {
   return text ? text[0] : "";
 }
 
+/** Current quote/reservation/order when ContractFile is not in this database. */
+function transactionIsOpen(tx, asOf) {
+  if (tx.cancelled || tx.archived) return false;
+  const letter = statusLetter(tx.status);
+  if (letter !== "R" && letter !== "O" && letter !== "Q") return false;
+  const dates = [tx.begDate, tx.delivery, tx.pickup, tx.eventEnd].filter(Boolean);
+  if (!dates.length) return true;
+  return dates.some((date) => date >= asOf);
+}
+
 function problem(level, code, table, detail) {
   return { level, code, table, detail };
 }
@@ -202,6 +212,7 @@ const TX_ALIASES = {
   delivery: ["DeliveryDate"],
   pickup: ["PickupDate"],
   eventEnd: ["EventEndDate"],
+  begDate: ["BegDate", "BeginDate"],
   archived: ["Archived"],
   cancelled: ["Cancelled", "Canceled"],
   customerKey: ["CusKey", "CustKey", "CustomerKey", "Customer", "CUS"],
@@ -450,6 +461,7 @@ export function projectTransactions(headers, records) {
     const delivery = parseDate(deliveryRaw);
     const pickup = parseDate(pickupRaw);
     const eventEnd = parseDate(endRaw);
+    const begDate = parseDate(cell(record, TX_ALIASES.begDate));
     if (
       (textOrEmpty(deliveryRaw) && !delivery) ||
       (textOrEmpty(pickupRaw) && !pickup) ||
@@ -464,6 +476,7 @@ export function projectTransactions(headers, records) {
       delivery,
       pickup,
       eventEnd,
+      begDate,
       archived: parseBool(cell(record, TX_ALIASES.archived)) === true,
       cancelled: parseBool(cell(record, TX_ALIASES.cancelled)) === true,
       customerId: textOrEmpty(cell(record, TX_ALIASES.customerKey)),
@@ -881,8 +894,8 @@ export function buildModel(input) {
   let openQuotes = 0;
   let openReservations = 0;
   let quotesEventWithin14Days = 0;
+  const horizon = addDays(asOf, 14);
   if (contractFilePresent) {
-    const horizon = addDays(asOf, 14);
     for (const contract of contracts) {
       const letter = statusLetter(contract.status);
       if (letter === "R" || letter === "O") openContracts += 1;
@@ -898,15 +911,20 @@ export function buildModel(input) {
       }
     }
   } else {
-    openContracts = customers.filter((customer) => customer.qtyOut > 0).length;
-    problems.push(
-      problem(
-        "warning",
-        "CONTRACTFILE_MISSING",
-        "ContractFile",
-        "ContractFile was not in the export. Open-contract count used customers with QtyOut > 0.",
-      ),
-    );
+    // This POR database has no ContractFile. Contract.csv is legal text, not jobs.
+    // Current pipeline comes from Transactions: not archived, not cancelled, and
+    // still open on or after the as-of date. BegDate, else delivery, else event end.
+    for (const tx of transactions) {
+      if (!transactionIsOpen(tx, asOf)) continue;
+      const letter = statusLetter(tx.status);
+      if (letter === "R" || letter === "O") openContracts += 1;
+      if (letter === "Q") openQuotes += 1;
+      if (letter === "R") openReservations += 1;
+      const begin = tx.begDate || tx.delivery || tx.eventEnd;
+      if (letter === "Q" && begin && begin >= asOf && begin <= horizon) {
+        quotesEventWithin14Days += 1;
+      }
+    }
   }
 
   const deliveriesToday = transactions.filter(

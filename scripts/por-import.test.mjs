@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createCsvScanner, parseCsv, scanCsvFile } from "./por-import/csv.mjs";
+import { readManifest } from "./por-import/manifest.mjs";
 import { execute, formatReport } from "./por-import/run.mjs";
 import { memoryStore } from "./por-import/store.mjs";
 import { projectCustomers } from "./por-import/map.mjs";
@@ -416,4 +417,100 @@ test("dry-run streams a large non-canonical table", async () => {
   const text = formatReport(result.report);
   assert.equal(text.includes("BBBB"), false);
   assertNoCustomerData(text);
+});
+
+test("manifest uses written_rows and ignores a blank rows field", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "por-manifest-"));
+  await writeFile(
+    path.join(dir, "manifest.json"),
+    JSON.stringify({
+      created_at: "2026-12-08T00:00:00Z",
+      source: { host: "ENTERPRISE", port: 1433, database: "POR" },
+      read_only_enforced: true,
+      tables: [
+        { table: "ItemFile", status: "exported", source_rows: 100, written_rows: 90 },
+        { table: "Empty", status: "Exported", source_rows: 3, written_rows: 0 },
+        { table: "Legacy", rows: "", source_rows: 4 },
+        { table: "Nope", status: "failed", source_rows: 8, written_rows: 0 },
+      ],
+    }),
+  );
+  const manifest = await readManifest(dir);
+  const byName = new Map(manifest.entries.map((entry) => [entry.table, entry]));
+  assert.equal(manifest.database, "POR");
+  assert.equal(manifest.exportedAt, "2026-12-08T00:00:00Z");
+  assert.equal(byName.get("ItemFile").rows, 90);
+  assert.equal(byName.get("ItemFile").status, "exported");
+  assert.equal(byName.get("Empty").rows, 0);
+  assert.equal(byName.get("Legacy").rows, 4);
+  assert.equal(byName.get("Nope").status, "failed");
+  assert.equal(byName.get("Nope").rows, 0);
+});
+
+test("real manifest shape does not treat Contract.csv as ContractFile", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "por-real-"));
+  const { cpSync } = await import("node:fs");
+  const { unlink } = await import("node:fs/promises");
+  cpSync(DIR, dir, { recursive: true });
+  await unlink(path.join(dir, "ContractFile.csv"));
+  await writeFile(
+    path.join(dir, "Contract.csv"),
+    "Contract,Store,NoDamageWaiver,Instruction,LegalEase\n1,Tulsa,0,Return rinsed flatware,Lease text\n",
+  );
+  const original = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
+  const tables = original.tables
+    .filter((table) => table.table !== "ContractFile")
+    .map((table) => ({
+      table: table.table,
+      group: "dbo",
+      status: "exported",
+      source_rows: table.rows + 10,
+      written_rows: table.rows,
+      columns_exported: ["KEY"],
+    }));
+  tables.push({
+    table: "Contract",
+    group: "settings",
+    status: "exported",
+    source_rows: 1,
+    written_rows: 1,
+    columns_exported: ["Contract", "Store", "LegalEase"],
+  });
+  tables.push({
+    table: "SkippedBlob",
+    status: "failed",
+    source_rows: 10,
+    written_rows: 0,
+  });
+  await writeFile(
+    path.join(dir, "manifest.json"),
+    JSON.stringify({
+      created_at: "2026-12-07T00:00:00Z",
+      source: { host: "ENTERPRISE", database: "POR" },
+      read_only_enforced: true,
+      tables,
+    }),
+  );
+
+  const testStore = memoryStore();
+  const result = await execute({
+    mode: "import",
+    dir,
+    target: "test",
+    asOf: AS_OF,
+    testStore: { store: testStore, label: "memory test" },
+  });
+  const text = formatReport(result.report);
+  assert.equal(result.exitCode, 0, text);
+  assert.equal(text.includes("manifest says 0"), false);
+  assert.equal(text.includes("missing required column Status"), false);
+  assert.equal(text.includes("ContractFile was not"), false);
+  assert.match(text, /Manifest has no checksums/);
+  assert.match(text, /status other than exported/);
+  const snapshot = await testStore.get("por-snapshot.json");
+  assert.equal(snapshot.ops.openContracts, 2);
+  assert.equal(snapshot.sales.openQuotes, 1);
+  assert.equal(snapshot.sales.openReservations, 1);
+  assert.equal(snapshot.sales.quotesEventWithin14Days, 1);
+  assert.equal(JSON.stringify(snapshot).includes("Lease text"), false);
 });

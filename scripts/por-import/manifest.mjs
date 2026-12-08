@@ -19,24 +19,51 @@ export function hashFile(filePath) {
 }
 
 function asNumber(value) {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  const n = Number(String(value ?? "").trim());
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (value == null) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const n = Number(text);
   return Number.isFinite(n) ? n : null;
+}
+
+function firstNumber(...values) {
+  for (const value of values) {
+    const n = asNumber(value);
+    if (n != null) return n;
+  }
+  return null;
 }
 
 function normalizeEntry(raw) {
   const table = String(raw.table ?? raw.Table ?? raw.name ?? "").trim();
   const file = String(raw.file ?? raw.File ?? raw.path ?? "").trim();
-  const rows = asNumber(raw.rows ?? raw.rowCount ?? raw.RowCount ?? raw.count);
+  // Real POR export uses written_rows (CSV rows) and source_rows (SQL count).
+  // Older manifests use rows. A blank string is not zero.
+  const rows = firstNumber(
+    raw.written_rows,
+    raw.writtenRows,
+    raw.WrittenRows,
+    raw.rows,
+    raw.rowCount,
+    raw.RowCount,
+    raw.count,
+    raw.source_rows,
+    raw.sourceRows,
+  );
   const sha = String(raw.sha256 ?? raw.checksum ?? raw.sha ?? raw.Checksum ?? "")
     .trim()
     .toLowerCase();
+  const status = String(raw.status ?? raw.Status ?? "")
+    .trim()
+    .toLowerCase();
   return {
-    schema: String(raw.schema ?? raw.Schema ?? "dbo").trim() || "dbo",
+    schema: String(raw.schema ?? raw.Schema ?? raw.group ?? "dbo").trim() || "dbo",
     table,
     file,
     rows,
     sha256: sha || null,
+    status,
   };
 }
 
@@ -60,11 +87,17 @@ export async function readManifest(dir) {
         ],
       };
     }
+    const entries = tables.map(normalizeEntry).filter((entry) => entry.table);
+    await fillFromRowCounts(dir, entries);
     return {
-      entries: tables.map(normalizeEntry).filter((entry) => entry.table),
+      entries,
       problems: [],
-      database: parsed.database || parsed.sourceDatabase || "POR",
-      exportedAt: parsed.exportedAt || null,
+      database:
+        parsed.database ||
+        parsed.sourceDatabase ||
+        parsed.source?.database ||
+        "POR",
+      exportedAt: parsed.exportedAt || parsed.created_at || null,
     };
   } catch (error) {
     if (error && error.code !== "ENOENT") {
@@ -118,4 +151,26 @@ export async function readManifest(dir) {
       },
     ],
   };
+}
+
+/** Fill missing counts from row_counts.csv (table,status,source_rows,written_rows,match). */
+async function fillFromRowCounts(dir, entries) {
+  let records = [];
+  try {
+    const text = await readFile(path.join(dir, "row_counts.csv"), "utf8");
+    records = parseCsv(text).records;
+  } catch {
+    return;
+  }
+  const byTable = new Map();
+  for (const record of records) {
+    const entry = normalizeEntry(record);
+    if (entry.table) byTable.set(entry.table.toLowerCase(), entry);
+  }
+  for (const entry of entries) {
+    const extra = byTable.get(entry.table.toLowerCase());
+    if (!extra) continue;
+    if (entry.rows == null && extra.rows != null) entry.rows = extra.rows;
+    if (!entry.status && extra.status) entry.status = extra.status;
+  }
 }

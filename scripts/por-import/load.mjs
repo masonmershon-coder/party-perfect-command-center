@@ -27,7 +27,6 @@ const CANONICAL = {
   payment: "PaymentFile",
   contractfile: "ContractFile",
   contracts: "ContractFile",
-  contract: "ContractFile",
 };
 
 const REQUIRED = ["ItemFile", "CustomerFile", "Transactions", "TransactionItems", "PaymentFile"];
@@ -117,6 +116,41 @@ export async function loadExport(dir) {
   }
 
   const listedFiles = new Set();
+  let notExported = 0;
+  for (const [key, group] of [...grouped.entries()]) {
+    const status = group.entry.status || "";
+    if (status && status !== "exported") {
+      notExported += 1;
+      listedFiles.add(`${group.entry.table}.csv`.toLowerCase());
+      listedFiles.add(`dbo.${group.entry.table}.csv`.toLowerCase());
+      if (group.entry.file) {
+        listedFiles.add(path.basename(group.entry.file).toLowerCase());
+      }
+      if (group.canonical && REQUIRED.includes(group.canonical)) {
+        problems.push(
+          problem(
+            "error",
+            "NOT_EXPORTED",
+            group.canonical,
+            `${group.canonical}: manifest status is "${status}", not exported.`,
+          ),
+        );
+      }
+      grouped.delete(key);
+    }
+  }
+  if (notExported > 0) {
+    problems.push(
+      problem(
+        "warning",
+        "NOT_EXPORTED",
+        "",
+        `${notExported} manifest tables have a status other than exported and were not read.`,
+      ),
+    );
+  }
+
+  const checksumsPresent = [...grouped.values()].some((group) => group.entry.sha256);
   for (const group of grouped.values()) {
     const filePath = resolveFile(dir, group.entry);
     listedFiles.add(path.basename(filePath).toLowerCase());
@@ -177,7 +211,7 @@ export async function loadExport(dir) {
           ),
         );
       }
-    } else {
+    } else if (checksumsPresent) {
       problems.push(
         problem(
           "warning",
@@ -221,7 +255,13 @@ export async function loadExport(dir) {
   for (const table of REQUIRED) {
     if (!tables[table]) {
       const already = problems.some(
-        (item) => item.table === table && (item.code === "FILE_MISSING" || item.code === "ROW_COUNT" || item.code === "CHECKSUM" || item.code === "ENCODING"),
+        (item) =>
+          item.table === table &&
+          (item.code === "FILE_MISSING" ||
+            item.code === "ROW_COUNT" ||
+            item.code === "CHECKSUM" ||
+            item.code === "ENCODING" ||
+            item.code === "NOT_EXPORTED"),
       );
       if (!already) {
         problems.push(
@@ -241,7 +281,9 @@ export async function loadExport(dir) {
     const names = await readdir(dir);
     for (const name of names) {
       if (!name.toLowerCase().endsWith(".csv")) continue;
-      if (name.toLowerCase() === "manifest.csv") continue;
+      if (name.toLowerCase() === "manifest.csv" || name.toLowerCase() === "row_counts.csv") {
+        continue;
+      }
       if (!listedFiles.has(name.toLowerCase())) extraCsv += 1;
     }
   } catch {
@@ -256,6 +298,16 @@ export async function loadExport(dir) {
         "EXTRA_FILES",
         "",
         `${extraCsv} CSV files are not listed in the manifest and were not read.`,
+      ),
+    );
+  }
+  if (!checksumsPresent && manifest.entries.length > 0) {
+    problems.push(
+      problem(
+        "warning",
+        "CHECKSUM_ABSENT",
+        "",
+        "Manifest has no checksums; row counts were still checked.",
       ),
     );
   }

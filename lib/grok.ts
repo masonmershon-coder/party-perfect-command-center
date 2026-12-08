@@ -105,14 +105,37 @@ async function formatRentalsInboxForMike(): Promise<string> {
   }
 }
 
-export const grokClient = new OpenAI({
-  apiKey: process.env.XAI_API_KEY,
-  baseURL: "https://api.x.ai/v1",
-  timeout: 3600 * 1000,
+let grokClientInstance: OpenAI | undefined;
+
+/**
+ * Built on first use. Constructing OpenAI at import time throws when
+ * XAI_API_KEY is unset, which takes down `next build` page-data collection.
+ */
+export function getGrokClient(): OpenAI {
+  if (!grokClientInstance) {
+    const apiKey = process.env.XAI_API_KEY?.trim();
+    if (!apiKey) {
+      throw new Error("XAI_API_KEY is not configured. Add it to .env.local.");
+    }
+    grokClientInstance = new OpenAI({
+      apiKey,
+      baseURL: "https://api.x.ai/v1",
+      timeout: 3600 * 1000,
+    });
+  }
+  return grokClientInstance;
+}
+
+export const grokClient: OpenAI = new Proxy({} as OpenAI, {
+  get(_target, prop) {
+    const client = getGrokClient();
+    const value = Reflect.get(client, prop, client) as unknown;
+    return typeof value === "function" ? value.bind(client) : value;
+  },
 });
 
 export function assertGrokConfigured() {
-  if (!process.env.XAI_API_KEY) {
+  if (!process.env.XAI_API_KEY?.trim()) {
     throw new Error("XAI_API_KEY is not configured. Add it to .env.local.");
   }
 }

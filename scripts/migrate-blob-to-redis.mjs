@@ -29,6 +29,7 @@ const ROOT_KEYS = [
   "mike-alert-state.json",
   "meta-credentials.json",
   "connections.json",
+  "timeclock.json",
 ];
 
 const url =

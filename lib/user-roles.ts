@@ -43,6 +43,7 @@ export function canAccessSection(
 ) {
   const employeeAllowed = new Set([
     "dashboard",
+    "timeclock",
     "agents",
     "tasks",
     "emails",

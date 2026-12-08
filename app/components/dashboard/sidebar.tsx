@@ -186,6 +186,7 @@ export function MobileBottomNav({
     badge?: number;
   }[] = [
     { id: "dashboard", label: "Home", icon: "▦" },
+    { id: "timeclock", label: "Clock", icon: "⏱" },
     { id: "design", label: "Design", icon: "◐" },
     {
       id: "emails",
@@ -207,7 +208,7 @@ export function MobileBottomNav({
       className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--pp-border)] bg-[var(--pp-header-bg)] px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur-xl lg:hidden"
       aria-label="Mobile shortcuts"
     >
-      <div className="grid grid-cols-5 gap-0.5">
+      <div className="grid grid-cols-6 gap-0.5">
         {items.map((item) => {
           const isActive = item.id !== "menu" && activeSection === item.id;
           return (

@@ -1,4 +1,6 @@
 import { readDurableJson, writeDurableJson } from "./durable-json";
+import { porDataTarget } from "./por-data-target";
+import { readTestPorJson } from "./por-import-read";
 import type {
   BookkeepingEntry,
   InventoryItem,
@@ -70,10 +72,10 @@ export function isPorSyncConfigured() {
 }
 
 export async function getPorSnapshot(): Promise<PorSnapshot | null> {
-  const snapshot = await readDurableJson<PorSnapshot | null>(
-    POR_SNAPSHOT_KEY,
-    null,
-  );
+  const snapshot =
+    porDataTarget() === "test"
+      ? await readTestPorJson<PorSnapshot | null>(POR_SNAPSHOT_KEY, null)
+      : await readDurableJson<PorSnapshot | null>(POR_SNAPSHOT_KEY, null);
   if (!snapshot || typeof snapshot !== "object") return null;
   if (!snapshot.syncedAt || snapshot.version !== 1) return null;
   return snapshot;

@@ -7,11 +7,22 @@ export function PorSyncBanner({
   source,
   porMeta,
   label,
+  dataTarget = "live",
 }: {
   source: "por" | "local";
   porMeta: PorSyncMeta | null;
   label: string;
+  dataTarget?: "test" | "live";
 }) {
+  if (dataTarget === "test" && source === "por" && porMeta?.present) {
+    return (
+      <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-950 dark:text-amber-100">
+        TEST Point of Rental import · {label} · not live
+        {porMeta.syncedAt ? ` · imported ${formatTime(porMeta.syncedAt)}` : ""}
+      </div>
+    );
+  }
+
   if (source !== "por" || !porMeta?.present) {
     return (
       <div className="mb-4 rounded-xl border border-[var(--pp-border)] bg-[var(--pp-panel)] px-4 py-3 text-xs text-[var(--pp-text-muted)]">

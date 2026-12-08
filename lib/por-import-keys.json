@@ -1,0 +1,13 @@
+{
+  "testRedisPrefix": "pp:por-test:json:",
+  "liveRedisPrefix": "pp:json:",
+  "testIndexSet": "pp:por-test:all-keys",
+  "liveIndexSet": "pp:all-keys",
+  "snapshotKey": "por-snapshot.json",
+  "catalogKey": "por-catalog.json",
+  "reservationsKey": "por-reservations.json",
+  "metaKey": "por-import/meta.json",
+  "reviewKey": "por-import/review.json",
+  "indexKey": "por-import/index.json",
+  "testFolderName": "por-import-test"
+}

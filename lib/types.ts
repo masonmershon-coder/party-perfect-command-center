@@ -19,6 +19,7 @@ export type NavSection =
   | "marketing"
   | "reports"
   | "hiring"
+  | "por-import"
   | "chat";
 
 export type DesignAspectRatio =

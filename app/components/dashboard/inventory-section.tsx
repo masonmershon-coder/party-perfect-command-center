@@ -11,12 +11,14 @@ export function InventorySection({
   inventory,
   source = "local",
   porMeta = null,
+  dataTarget = "live",
   showRates = true,
   onCreateItem,
 }: {
   inventory: InventoryItem[];
   source?: "por" | "local";
   porMeta?: PorSyncMeta | null;
+  dataTarget?: "test" | "live";
   /** Rental rates are owner-only (revenue-sensitive). */
   showRates?: boolean;
   onCreateItem: (input: {
@@ -59,7 +61,12 @@ export function InventorySection({
         }
       />
 
-      <PorSyncBanner source={source} porMeta={porMeta} label="inventory" />
+      <PorSyncBanner
+        source={source}
+        porMeta={porMeta}
+        label="inventory"
+        dataTarget={dataTarget}
+      />
 
       {!readOnly ? (
         <form

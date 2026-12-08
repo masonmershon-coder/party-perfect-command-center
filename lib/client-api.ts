@@ -242,6 +242,7 @@ export async function fetchInventory() {
     inventory: InventoryItem[];
     source?: "por" | "local";
     por?: PorSyncMeta;
+    dataTarget?: "test" | "live";
   }>(await fetch("/api/inventory"));
   return payload;
 }

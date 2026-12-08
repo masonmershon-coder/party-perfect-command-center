@@ -63,3 +63,7 @@ node --env-file=.env.local scripts/seed-por-catalog.mjs
 ```
 
 Seeds both `por-catalog.json` and `por-reservations.json` from `data/`.
+
+## One-time CSV import
+
+A full SQL export (one CSV per table plus a manifest) can be loaded without touching live keys. Mapping, dry-run, TEST import, validation, and promote commands: [POR_IMPORT.md](./POR_IMPORT.md).

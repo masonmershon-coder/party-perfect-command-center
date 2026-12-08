@@ -1,4 +1,6 @@
 import { readDurableJson, writeDurableJson } from "@/lib/durable-json";
+import { porDataTarget } from "@/lib/por-data-target";
+import { readTestPorJson } from "@/lib/por-import-read";
 import type { PorCatalogItem, PorCatalogState } from "@/lib/types";
 
 /**
@@ -153,6 +155,14 @@ export function scoreName(query: string, name: string): number {
 }
 
 export async function getPorCatalog(): Promise<PorCatalogState> {
+  if (porDataTarget() === "test") {
+    const state = await readTestPorJson<PorCatalogState>(CATALOG_KEY, emptyCatalog());
+    return {
+      ...emptyCatalog(),
+      ...state,
+      items: Array.isArray(state?.items) ? state.items : [],
+    };
+  }
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.state;
   const state = await readDurableJson<PorCatalogState>(CATALOG_KEY, emptyCatalog());
   const safe: PorCatalogState = {

@@ -11,11 +11,13 @@ export function BookkeepingSection({
   entries,
   source = "local",
   porMeta = null,
+  dataTarget = "live",
   onCreateEntry,
 }: {
   entries: BookkeepingEntry[];
   source?: "por" | "local";
   porMeta?: PorSyncMeta | null;
+  dataTarget?: "test" | "live";
   onCreateEntry: (input: {
     vendor: string;
     description: string;
@@ -69,7 +71,12 @@ export function BookkeepingSection({
         }
       />
 
-      <PorSyncBanner source={source} porMeta={porMeta} label="bookkeeping" />
+      <PorSyncBanner
+        source={source}
+        porMeta={porMeta}
+        label="bookkeeping"
+        dataTarget={dataTarget}
+      />
 
       {!readOnly ? (
         <form onSubmit={handleSubmit} className="pp-panel mb-8 grid gap-3 rounded-2xl p-5 md:grid-cols-[1fr_1fr_0.5fr_0.5fr_auto]">

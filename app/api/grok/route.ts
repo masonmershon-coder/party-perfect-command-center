@@ -1,13 +1,7 @@
-import OpenAI from "openai";
+import { getGrokClient } from "@/lib/grok";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
-
-const client = new OpenAI({
-  apiKey: process.env.XAI_API_KEY,
-  baseURL: "https://api.x.ai/v1",
-  timeout: 3600 * 1000,
-});
 
 type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -39,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const stream = await client.responses.create({
+    const stream = await getGrokClient().responses.create({
       model: "grok-4.3",
       input: messages,
       stream: true,
